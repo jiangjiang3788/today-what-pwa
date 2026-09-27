@@ -4,13 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f3efe7">
-  <meta name="description" content="今天干点啥：按精力、地点、时长等条件，从自己的任务库里翻一张现在就能做的小笺。">
+  <meta name="description" content="今天干点啥：从自己的任务库里翻一张现在就能做的小笺，也能用任务组追踪进度，并记录你对任务的真实看法。">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="今天干点啥">
   <title>今天干点啥</title>
-
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
@@ -21,60 +20,155 @@
 <main>
 <section class="screen active" data-screen="home">
   <div class="hero"><h1>现在干点什么？</h1></div>
-  <div class="segment" id="energySegment">
-    <button data-energy="没电">🫠 没电</button>
-    <button data-energy="有一点电">🙂 有一点电</button>
-    <button data-energy="挺精神">✨ 挺精神</button>
-    <button class="filter-inline" id="homeFilterToggle"><span>筛选</span><small id="homeMatchCount">0</small></button>
-  </div>
-  <div class="filter-panel" id="homeFilterPanel"><div id="homeFilterRows"></div><div class="filter-foot"><span class="subtle" id="homeFilterHint">不限条件</span><button class="link-btn" id="resetHomeFilters">清空</button></div></div>
+  <button class="context-bar" id="homeContextButton" type="button" aria-label="设置当前场景">
+    <span class="context-summary" id="homeContextSummary">🙂 有一点电 · 不限场景</span><span class="context-chevron">⌄</span>
+  </button>
   <div class="task-stage" id="taskStage"><article class="task-card" id="taskCard"></article></div>
-  <div class="slip-hint" id="slipHint">左右滑动翻笺</div>
-  <div class="home-actions"><button class="start-btn" id="executeBtn">开始这个</button></div>
+  <div class="home-actions"><button class="start-btn" id="executeBtn">开始这个</button><button class="complete-btn" id="completeBtn">✓ 完成</button><button class="opinion-icon-btn" id="homeOpinionBtn" aria-label="记录想法" title="记录想法">💬</button></div>
   <div class="home-link"><button data-go="library">去任务库直接挑 →</button></div>
 </section>
 
 <section class="screen" data-screen="library">
   <div class="section-head"><h2>任务库</h2><button class="manage-link" id="manageBtn">管理</button></div>
-  <div class="stats"><div class="stat"><strong id="activeCount">0</strong><span>可用任务</span></div><div class="stat"><strong id="deletedCount">0</strong><span>已删除</span></div></div>
-  <div class="search"><span>⌕</span><input id="taskSearch" placeholder="搜任务、标签"></div>
-  <div class="tabs" id="libraryTabs"><button class="tab active" data-library-tab="全部">全部</button><button class="tab" data-library-tab="已删除">已删除</button></div>
-  <button class="library-filter-toggle" id="libraryFilterToggle"><span>筛选</span><span id="libraryFilterSummary">不限条件⌄</span></button>
+  <div class="search"><span>⌕</span><input id="taskSearch" placeholder="搜任务、内容、标签"></div>
+  <div class="tabs" id="libraryTabs"><button class="tab active" data-library-tab="进行中">进行中 <span id="activeCount">0</span></button><button class="tab" data-library-tab="已完成">已完成 <span id="completedCount">0</span></button><button class="tab" data-library-tab="已删除">已删除 <span id="deletedCount">0</span></button></div>
+  <div class="group-section"><div class="group-head"><strong>任务组</strong><button class="link-btn" id="addGroupBtn">＋ 新建</button></div><div class="group-list" id="groupList"></div><div class="group-focus" id="groupFocus" hidden></div></div>
+  <button class="library-filter-toggle" id="libraryFilterToggle"><span>筛选条件</span><span id="libraryFilterSummary">不限条件⌄</span></button>
   <div class="filter-panel" id="libraryFilterPanel"><div id="libraryFilterRows"></div><div class="filter-foot"><span class="subtle" id="libraryMatchCount"></span><button class="link-btn" id="resetLibraryFilters">清空</button></div></div>
   <div class="task-list" id="taskList"></div>
 </section>
 
 <section class="screen" data-screen="editor">
   <div class="section-head"><h2 id="editorTitle">新增任务</h2><button class="manage-link" id="cancelEditBtn">取消</button></div>
-  <div class="form-card">
-    <div class="field"><label>任务</label><input id="editTitle" placeholder="一句能直接行动的话"></div>
-    <div class="grid2"><div class="field"><label>精力</label><select id="editEnergy"><option>没电</option><option selected>有一点电</option><option>挺精神</option></select></div><div class="field"><label>任务大小</label><select id="editScope"><option selected>小任务</option><option>大任务</option><option>工作</option></select></div></div>
-    <div class="grid2"><div class="field"><label>大概分钟数</label><input id="editMinutes" type="number" min="1" value="15"></div><div class="field"><label>显示时长</label><input id="editDuration" placeholder="例如：10–20 分钟"></div></div>
-    <div class="field"><label>屏幕（逗号分隔）</label><input id="editScreen" placeholder="例如：无屏幕, 手机"></div>
-    <div class="field"><label>地点（逗号分隔）</label><input id="editPlace" placeholder="例如：在家, 出门"></div>
-    <div class="field"><label>和谁（逗号分隔）</label><input id="editPeople" placeholder="例如：自己, 朋友"></div>
-    <div class="field"><label>类型</label><input id="editKind" placeholder="例如：阅读 / 创作 / 放空"></div>
-    <div class="field"><label>配图（可选）</label><div class="image-tools"><input id="editImageUrl" placeholder="图片链接 https://…"><label class="file-label">上传图片<input id="editImageFile" type="file" accept="image/*"></label></div><div class="image-preview" id="editImagePreview"><img id="editImagePreviewImg" alt=""><button type="button" id="removeImageBtn">移除配图</button></div><div class="image-help">上传图会压缩后存进你的数据库并随 JSON 导出；图片很多时更建议用链接。</div></div>
-    <div class="field"><label>提醒（可空）</label><textarea id="editNote" placeholder="只写真正有用的边界"></textarea></div>
-    <div class="field"><label>标签（逗号分隔）</label><input id="editTags" placeholder="2–4 个短标签"></div>
-    <div class="form-actions"><button class="btn primary" id="saveTaskBtn">保存</button><button class="btn danger" id="deleteEditBtn" hidden>删除</button></div>
+
+  <div class="editor-list">
+    <div class="editor-list-body editor-main-list">
+      <div class="editor-row"><label for="editTitle">任务</label><div class="editor-control"><input id="editTitle" placeholder="一句能直接行动的话"></div></div>
+      <div class="editor-row"><label for="editMode">性质</label><div class="editor-control"><select id="editMode"><option value="once" selected>一次性 · 做完结束</option><option value="repeat">可重复 · 每次记一次</option></select></div></div>
+      <div class="editor-row"><label for="editGroup">任务组</label><div class="editor-control"><select id="editGroup"><option value="">不分组</option></select></div></div>
+      <div class="editor-row"><label for="editEnergy">精力</label><div class="editor-control"><select id="editEnergy"><option>没电</option><option selected>有一点电</option><option>挺精神</option></select></div></div>
+      <div class="editor-row"><label for="editMinutes">分钟</label><div class="editor-control"><input id="editMinutes" type="number" min="1" value="15"></div></div>
+      <div class="editor-row editor-row-top"><label for="editContent">内容</label><div class="editor-control"><textarea id="editContent" placeholder="步骤、定义、例子……"></textarea></div></div>
+    </div>
+
+    <details class="editor-list-group">
+      <summary>执行条件</summary>
+      <div class="editor-list-body">
+        <div class="editor-row"><label for="editScope">大小</label><div class="editor-control"><select id="editScope"><option selected>小任务</option><option>大任务</option><option>工作</option></select></div></div>
+        <div class="editor-row"><label for="editDuration">时长</label><div class="editor-control"><input id="editDuration" placeholder="例如：10–20 分钟"></div></div>
+        <div class="editor-row"><label for="editScreen">屏幕</label><div class="editor-control"><input id="editScreen" placeholder="无屏幕, 手机"></div></div>
+        <div class="editor-row"><label for="editPlace">地点</label><div class="editor-control"><input id="editPlace" placeholder="在家, 出门"></div></div>
+        <div class="editor-row"><label for="editPeople">和谁</label><div class="editor-control"><input id="editPeople" placeholder="自己, 朋友"></div></div>
+        <div class="editor-row"><label for="editKind">类型</label><div class="editor-control"><input id="editKind" placeholder="阅读 / 创作 / 放空"></div></div>
+        <div class="editor-row editor-row-top"><label for="editNote">提醒</label><div class="editor-control"><textarea id="editNote" placeholder="可空"></textarea></div></div>
+        <div class="editor-row"><label for="editTags">标签</label><div class="editor-control"><input id="editTags" placeholder="逗号分隔"></div></div>
+      </div>
+    </details>
+
+    <details class="editor-list-group">
+      <summary>资料与图片</summary>
+      <div class="editor-list-body">
+        <div class="editor-row editor-row-top"><label for="editImageUrls">参考图</label><div class="editor-control"><textarea id="editImageUrls" placeholder="每行一个图片 URL"></textarea></div></div>
+        <div class="editor-row editor-row-top"><label for="editLinks">资料链接</label><div class="editor-control"><textarea id="editLinks" placeholder="每行一个链接"></textarea></div></div>
+        <div class="editor-row editor-row-top"><label for="editImageUrl">主图</label><div class="editor-control"><div class="image-tools"><input id="editImageUrl" placeholder="图片链接 https://…"><label class="file-label">上传<input id="editImageFile" type="file" accept="image/*"></label></div><div class="image-preview" id="editImagePreview"><img id="editImagePreviewImg" alt=""><button type="button" id="removeImageBtn">移除</button></div></div></div>
+      </div>
+    </details>
+
+    <details class="editor-list-group">
+      <summary>来源</summary>
+      <div class="editor-list-body"><div class="editor-row"><label for="editSourceTask">来源任务</label><div class="editor-control"><select id="editSourceTask"><option value="">没有来源</option></select></div></div></div>
+    </details>
+  </div>
+
+  <div class="editor-save-flat"><button class="btn primary editor-save-btn" id="saveTaskBtn">保存任务</button></div>
+
+  <div class="editor-actions-list" id="editorOperations">
+    <button class="editor-action-row" id="editorAiBtn"><span>用 GPT 辅助</span><b>›</b></button>
+    <button class="editor-action-row" id="editorResetTimeBtn" hidden><span>重置今日计时</span><b>›</b></button>
+    <button class="editor-action-row danger" id="deleteEditBtn" hidden><span>删除任务</span><b>›</b></button>
   </div>
 </section>
 
 <section class="screen" data-screen="me">
   <div class="section-head"><h2>我的</h2></div>
-  <div class="settings-card"><div class="settings-head"><h3>最近做过</h3><button class="link-btn" id="clearHistoryBtn">清空</button></div><div id="history"></div></div>
-  <div class="settings-card"><div class="settings-head"><h3>删除记录</h3><button class="link-btn" id="clearDeletionLogBtn">清空</button></div><div id="deletionLog"></div></div>
-  <div class="settings-card"><div class="settings-head"><h3>数据库</h3></div><p>任务、完成记录和删除记录都只保存在当前浏览器。导入前会预览，任何修改都会留下撤销点。</p><div class="setting-actions"><button class="btn small" id="openImportBtn">导入数据库</button><button class="btn small" id="exportDbBtn">导出数据库</button><button class="btn small" id="undoBtn">撤销上一步</button><button class="btn small" id="copyPromptBtn">新增任务提示词</button></div><div class="undo-status" id="undoStatus">暂无可撤销操作</div></div>
-  <div class="settings-card danger-zone"><div class="settings-head"><h3>清空数据库</h3></div><p>清空任务、完成记录和删除记录。清空后仍可通过“撤销上一步”恢复。</p><div class="setting-actions"><button class="btn small danger" id="clearDbBtn">清空数据库</button></div></div>
+
+  <div class="settings-card settings-compact"><div class="settings-head"><h3>数据</h3><div class="storage-status" id="storageStatus"><strong>✓ 本地保存</strong></div></div><div class="setting-actions"><button class="btn small" id="openImportBtn">导入 JSON</button><button class="btn small" id="exportDbBtn">导出</button><button class="btn small" id="undoBtn">撤销</button></div><div class="undo-status" id="undoStatus" hidden></div></div>
+
+  <details class="settings-card settings-disclosure">
+    <summary><span>AI 模型</span><small id="aiStatusSummary"></small></summary>
+    <div class="settings-disclosure-body"><div class="setting-actions"><button class="btn small" id="openAiSettingsBtn">配置主 / 副模型</button></div></div>
+  </details>
+
+  <details class="settings-card settings-disclosure">
+    <summary><span>场景数据</span><small id="contextDataSummary"></small></summary>
+    <div class="settings-disclosure-body"><div class="setting-actions"><button class="btn small" id="openContextBtn">场景</button><button class="btn small" id="exportContextBtn">导出给 AI</button><button class="btn small" id="clearContextUsageBtn">清空使用记录</button></div></div>
+  </details>
+
+  <details class="settings-card settings-disclosure" id="aiAnalysisSection">
+    <summary><span>AI 分析</span><small id="aiAnalysisSummary">未分析</small></summary>
+    <div class="settings-disclosure-body">
+      <div class="analysis-control-row"><select id="analysisPeriod"><option value="30">最近 30 天</option><option value="90">最近 90 天</option><option value="0">全部数据</option></select><button class="btn small primary" id="runAiAnalysisBtn">主模型 · 分析</button></div>
+      <div class="setting-actions analysis-secondary-actions"><button class="btn small" id="exportAnalysisInputBtn">导出分析输入</button><button class="btn small" id="copyAnalysisBtn" hidden>复制报告</button><button class="btn small" id="clearAiAnalysisBtn" hidden>清除报告</button></div>
+      <div class="ai-analysis-report" id="aiAnalysisReport"><div class="empty">还没有分析。</div></div>
+    </div>
+  </details>
+
+  <details class="settings-card settings-disclosure task-signals-disclosure">
+    <summary><span>任务想法与行为</span></summary>
+    <div class="settings-disclosure-body"><div class="settings-subhead"><button class="link-btn" id="clearTaskSignalsBtn">清空</button></div><div id="taskSignals"></div></div>
+  </details>
+
+  <details class="settings-card settings-disclosure">
+    <summary><span>最近做过</span></summary>
+    <div class="settings-disclosure-body"><div class="settings-subhead"><button class="link-btn" id="clearHistoryBtn">清空</button></div><div id="history"></div></div>
+  </details>
+
+  <details class="settings-card settings-disclosure">
+    <summary><span>删除记录</span></summary>
+    <div class="settings-disclosure-body"><div class="settings-subhead"><button class="link-btn" id="clearDeletionLogBtn">清空</button></div><div id="deletionLog"></div></div>
+  </details>
+
+  <details class="settings-card settings-disclosure danger-zone">
+    <summary><span>危险操作</span></summary>
+    <div class="settings-disclosure-body"><div class="setting-actions"><button class="btn small danger" id="clearDbBtn">清空数据库</button></div></div>
+  </details>
 </section>
 </main>
 </div>
+
 <div class="bulkbar" id="bulkbar"><span id="selectedCount">已选 0 项</span><div><button class="btn small" id="selectVisibleBtn">全选当前</button> <button class="btn small danger" id="bulkActionBtn">删除</button></div></div>
 <nav class="nav"><button class="active" data-nav="home"><span class="ico">⌂</span>首页</button><button data-nav="library"><span class="ico">▤</span>任务库</button><button data-nav="editor"><span class="ico">＋</span>新增</button><button data-nav="me"><span class="ico">◉</span>我的</button></nav>
-<div class="modal-backdrop" id="importModal"><div class="modal"><h3>导入数据库</h3><p>可以选择 JSON 文件，也可以直接粘贴 JSON。读取后先预览，不会立刻改动当前数据库。</p><label class="file-label">选择 JSON 文件<input type="file" id="importFile" accept=".json,application/json"></label><div style="height:8px"></div><textarea id="importText" placeholder="或把 JSON 粘贴到这里"></textarea><div class="import-preview" id="importPreview">尚未读取数据。</div><div class="modal-actions"><button class="btn" id="cancelImportBtn">取消</button><button class="btn" id="previewImportBtn">读取预览</button></div><div class="modal-actions" id="importCommitActions" hidden><button class="btn" id="mergeImportBtn">合并导入</button><button class="btn primary" id="replaceImportBtn">覆盖当前</button></div></div></div>
+
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+
+<div class="modal-backdrop" id="contextModal"><div class="modal context-modal">
+  <div class="context-modal-head"><div><h3>我现在……</h3><small id="contextMatchCount">0 个任务</small></div><button class="context-close" id="closeContextBtn" aria-label="关闭">×</button></div>
+  <section class="context-section ai-context-entry"><textarea id="aiContextInput" rows="2" placeholder="说说你现在的情况，例如：在家，有点累，半小时，想画画"></textarea><div class="ai-context-actions"><button class="btn small" id="aiParseContextBtn">副模型 · 理解条件</button></div><div class="ai-context-status" id="aiContextStatus" hidden></div></section>
+  <section class="context-section" id="presetSection"><div class="context-section-head"><strong>常用场景</strong><button class="link-btn" id="savePresetBtn">＋ 保存当前</button></div><div class="context-preset-list" id="contextPresetList"></div></section>
+  <section class="context-section" id="recentContextSection"><div class="context-section-head"><strong>最近常用</strong></div><div class="context-preset-list" id="recentContextList"></div></section>
+  <section class="context-section context-conditions"><div id="contextConditionRows"></div></section>
+  <div class="context-modal-foot"><button class="btn" id="resetContextBtn">不限条件</button><button class="btn primary" id="applyContextBtn">应用条件</button></div>
+</div></div>
+
+<div class="modal-backdrop" id="aiConfigModal"><div class="modal ai-config-modal">
+  <div class="context-modal-head"><div><h3>AI 模型</h3></div><button class="context-close" id="closeAiConfigBtn" aria-label="关闭">×</button></div>
+  <div class="ai-config-scroll">
+    <section class="ai-model-block"><div class="ai-model-title"><strong>主模型</strong><span>生成下一步 / 分析</span></div><div class="ai-form-row"><label>服务</label><select id="mainProvider"><option value="siliconflow">硅基流动</option><option value="openai">OpenAI</option><option value="custom">OpenAI 兼容</option></select></div><div class="ai-form-row"><label>Base URL</label><input id="mainBaseUrl" placeholder="https://api.example.com/v1"></div><div class="ai-form-row"><label>模型</label><input id="mainModel" placeholder="模型 ID"></div><div class="ai-form-row"><label>API Key</label><input id="mainApiKey" type="password" autocomplete="off" placeholder="sk-…"></div><div class="ai-test-row"><button class="btn small" id="mainTestBtn">测试连接</button><span id="mainTestStatus"></span></div></section>
+    <section class="ai-model-block"><div class="ai-model-title"><strong>副模型</strong><span>理解条件 / 简单解析</span></div><div class="ai-form-row"><label>服务</label><select id="fastProvider"><option value="siliconflow">硅基流动</option><option value="openai">OpenAI</option><option value="custom">OpenAI 兼容</option></select></div><div class="ai-form-row"><label>Base URL</label><input id="fastBaseUrl" placeholder="https://api.example.com/v1"></div><div class="ai-form-row"><label>模型</label><input id="fastModel" placeholder="模型 ID"></div><div class="ai-form-row"><label>API Key</label><input id="fastApiKey" type="password" autocomplete="off" placeholder="sk-…"></div><div class="ai-test-row"><button class="btn small" id="fastTestBtn">测试连接</button><span id="fastTestStatus"></span></div></section>
+  </div>
+  <div class="modal-actions ai-config-actions"><button class="btn" id="cancelAiConfigBtn">取消</button><button class="btn primary" id="saveAiConfigBtn">保存配置</button></div>
+</div></div>
+
+<div class="modal-backdrop" id="importModal"><div class="modal"><h3 id="importModalTitle">导入预览</h3><p id="importModalDesc">文件已经读取。确认数量后再合并或覆盖；不会先跳到设置页。</p><textarea id="importText" hidden></textarea><div class="import-preview" id="importPreview">尚未读取数据。</div><div class="modal-actions"><button class="btn" id="cancelImportBtn">取消</button><button class="btn" id="pickAnotherImportBtn">换一个文件</button></div><div class="modal-actions" id="importCommitActions" hidden><button class="btn" id="mergeImportBtn">合并导入</button><button class="btn primary" id="replaceImportBtn">覆盖当前</button></div></div></div>
+
+<div class="modal-backdrop" id="groupModal"><div class="modal"><h3 id="groupModalTitle">新建任务组</h3><p>有限组用于“5 个思维模型”这种有分母的计划；开放组用于“脚踝灵活性知识”这种会继续增长的主题。</p><div class="field"><label>组名</label><input id="groupTitle" placeholder="例如：5 个思维模型"></div><div class="field"><label>类型</label><select id="groupType"><option value="finite">有限组 · 显示完成度</option><option value="open">开放组 · 不算百分比</option></select></div><div class="field"><label>说明（可选）</label><textarea id="groupDescription" placeholder="这个组要解决什么？"></textarea></div><div class="modal-actions"><button class="btn danger" id="deleteGroupBtn" hidden>删除组</button><button class="btn" id="cancelGroupBtn">取消</button><button class="btn primary" id="saveGroupBtn">保存</button></div></div></div>
+
+
+<div class="modal-backdrop" id="completeModal"><div class="modal complete-modal"><h3 id="completeModalTitle">完成这次</h3><p>可以只点完成；如果有值得留下的感受，写一句就够。它会自动带给主模型，用来生成下一步。</p><div class="field"><label>感受 / 发现（可选）</label><textarea id="completeReflection" placeholder="例如：左脚踝明显比右边紧。"></textarea></div><div class="modal-actions"><button class="btn" id="cancelCompleteBtn">取消</button><button class="btn primary" id="confirmCompleteBtn">完成</button></div><button class="btn complete-and-next" id="completeAndNextBtn">完成并生成下一步</button></div></div>
+<div class="modal-backdrop" id="opinionModal"><div class="modal opinion-modal"><h3>记想法</h3><p id="opinionHint" hidden></p><div class="opinion-task" id="opinionTaskTitle"></div><div class="field"><label>现在怎么想？</label><textarea id="taskOpinionText" placeholder="例如：我其实想做，但现在太累；这个任务太模糊；这个我很期待；我觉得应该拆小一点……"></textarea></div><div class="modal-actions"><button class="btn" id="cancelOpinionBtn">取消</button><button class="btn primary" id="saveOpinionBtn">保存记录</button></div></div></div>
+
 <div class="modal-backdrop" id="confirmModal"><div class="modal"><h3 id="confirmTitle">确认操作</h3><p id="confirmText"></p><div class="modal-actions"><button class="btn" id="confirmCancelBtn">取消</button><button class="btn danger" id="confirmOkBtn">继续</button></div></div></div>
 <div class="toast" id="toast"><span id="toastText"></span><button id="toastAction" hidden></button></div>
-  <script src="./js/app.js" defer></script>
+<script src="./js/app.js" defer></script>
 </body>
 </html>

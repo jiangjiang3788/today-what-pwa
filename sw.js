@@ -1,4 +1,4 @@
-const CACHE_NAME = 'today-what-v1';
+const CACHE_NAME = 'today-what-v4.6.2';
 const BASE_URL = new URL('./', self.location.href);
 const assetUrl = (path) => new URL(path, BASE_URL).href;
 
