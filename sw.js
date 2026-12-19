@@ -1,77 +1,54 @@
-const CACHE_NAME = 'today-what-v4.6.2';
-const BASE_URL = new URL('./', self.location.href);
-const assetUrl = (path) => new URL(path, BASE_URL).href;
-
-const APP_SHELL = [
-  './',
-  './index.html',
-  './css/app.css',
-  './js/app.js',
-  './manifest.webmanifest',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/maskable-512.png',
-  './icons/apple-touch-icon.png'
-].map(assetUrl);
-
-const INDEX_URL = assetUrl('./index.html');
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
-  );
+/* Stable offline worker. The published app shell changes only by explicit refresh,
+   after first installation. A new release is staged in a separate cache. */
+const BASE = new URL('./', self.location.href);
+const url = path => new URL(path, BASE).href;
+const PREFIX = 'today-what-shell-manual-' + encodeURIComponent(BASE.pathname) + '-';
+const META = PREFIX + 'meta';
+const POINTER = url('./__offline_pointer__');
+const PATHS = ['./','./index.html','./css/app.css','./js/app.js','./js/v5.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/maskable-512.png','./icons/apple-touch-icon.png'];
+const RELEASE = url('./release.json');
+const INDEX = url('./index.html');
+async function readPointer(){try{const c=await caches.open(META),r=await c.match(POINTER);return r?await r.json():null;}catch{return null;}}
+async function writePointer(p){const c=await caches.open(META);await c.put(POINTER,new Response(JSON.stringify(p),{headers:{'Content-Type':'application/json'}}));}
+async function validShell(p){if(!p?.cache||!(await caches.has(p.cache)))return false;const c=await caches.open(p.cache);return (await Promise.all(PATHS.map(x=>c.match(url(x))))).every(Boolean);}
+async function network(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('下载失败：'+new URL(url).pathname+' ('+r.status+')');return r;}
+async function getRelease(){const r=await network(RELEASE);const v=await r.clone().json();if(typeof v.version!=='string'||!v.version.trim())throw Error('版本文件无效');return {response:r,version:v.version};}
+async function stageShell(release, previous){
+ const name=PREFIX+'release-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+ try{
+  const c=await caches.open(name);
+  const files=await Promise.all(PATHS.map(async path=>[url(path),await network(url(path))]));
+  // The release manifest is published last. Reject a deployment changing mid-download.
+  const after=await getRelease();if(after.version!==release.version)throw Error('发布正在进行，请稍后重试');
+  await Promise.all([...files,[RELEASE,release.response]].map(([u,r])=>c.put(u,r)));
+  const next={cache:name,version:release.version};if(!await validShell(next))throw Error('缓存不完整');
+  await writePointer(next); // commit point; old generation remains intact until here
+  if(previous?.cache?.startsWith(PREFIX+'release-')&&previous.cache!==name)await caches.delete(previous.cache).catch(()=>{});
+  return next;
+ }catch(e){await caches.delete(name).catch(()=>{});throw e;}
+}
+let operation=null;
+function serial(fn){if(!operation)operation=Promise.resolve().then(fn).finally(()=>{operation=null;});return operation;}
+async function initialize(){const p=await readPointer();if(await validShell(p))return p;
+ // Upgrade from V5.0 without replacing a usable existing shell on a browser's automatic worker check.
+ const legacy={cache:'today-what-shell-v5.0-offline-1',version:'legacy'};
+ if(await validShell(legacy)){await writePointer(legacy);return legacy;}
+ return stageShell(await getRelease(),p);
+}
+self.addEventListener('install',e=>e.waitUntil(serial(initialize).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('message',e=>{
+ const type=e.data?.type;if(!['SHELL_STATUS','REFRESH_APP_SHELL'].includes(type))return;
+ e.waitUntil((async()=>{try{
+  if(type==='SHELL_STATUS'){const p=await readPointer();e.ports?.[0]?.postMessage({ok:true,ready:await validShell(p),version:p?.version||''});return;}
+  const result=await serial(async()=>{const p=await readPointer(),release=await getRelease();if(p?.version===release.version&&await validShell(p))return {version:p.version,changed:false};const next=await stageShell(release,p);return {version:next.version,changed:true};});
+  e.ports?.[0]?.postMessage({ok:true,...result});
+ }catch(error){e.ports?.[0]?.postMessage({ok:false,error:error?.message||'更新失败'});}})());
 });
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
-      ))
-      .then(() => self.clients.claim())
-  );
-});
-
-self.addEventListener('fetch', (event) => {
-  const request = event.request;
-  if (request.method !== 'GET') return;
-
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-
-  // 页面导航优先走网络：GitHub push 后的新版本会更快出现。
-  // 离线时回退到已缓存的 index.html。
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(INDEX_URL, copy));
-          }
-          return response;
-        })
-        .catch(() => caches.match(INDEX_URL))
-    );
-    return;
-  }
-
-  // 同源静态资源：先快速返回缓存，同时后台刷新缓存。
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-
-      return cached || network;
-    })
-  );
+self.addEventListener('fetch',e=>{
+ const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);if(u.origin!==BASE.origin||!u.pathname.startsWith(BASE.pathname))return;
+ const target=r.mode==='navigate'?INDEX:r.url;
+ // Only app shell files are offline-cached; remote media and searches remain on demand.
+ if(r.mode!=='navigate'&&!PATHS.map(url).includes(target)&&target!==RELEASE)return;
+ e.respondWith((async()=>{const p=await readPointer();if(p?.cache&&await caches.has(p.cache)){const hit=await (await caches.open(p.cache)).match(target);if(hit)return hit;}return fetch(r);})());
 });
