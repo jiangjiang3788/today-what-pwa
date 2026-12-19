@@ -44,12 +44,14 @@ let pendingCompletion = null;
 let pendingOpinionTaskId = null;
 let contextDraft = null;
 let homeTrail = [];
+let homeBatch=0, homeListKey="", homeListIds=[], showAllObjects=false;
 let homeTrailIndex = -1;
 let homeTrailContext = "";
 const volatileStore = {};
 let storagePersistFailed = false;
 let storageFailureNotified = false;
 let storageFailureReason = "";
+let databaseReadError=false;
 
 function storageGet(k) { try { return localStorage.getItem(k); } catch { return volatileStore[k] ?? null; } }
 function storageSet(k, v) {
@@ -130,6 +132,7 @@ function normalizeTask(t) {
     preference: pref(t?.preference),
     values: list(t?.values),
     actions: normalizeActions(t?.actions),
+    inbox: t?.inbox === true,
     originalTitle: String(t?.originalTitle || ""),
     legacyKind: String(t?.legacyKind || ""),
     question: String(t?.question || ""),
@@ -222,6 +225,8 @@ function normalizeContextFilters(f) {
   for (const k of ["screen", "place", "people", "duration", "kind", "groupId", "categoryId", "value"]) out[k] = String(out[k] || "全部");
   out.tags = list(out.tags);
   out.range = ["daily","explore","all"].includes(out.range) ? out.range : "daily";
+  out.experience = ["familiar","fresh","explore"].includes(out.experience)?out.experience:(out.range==="explore"?"explore":"fresh");
+  out.easy = out.easy===true;
   return out;
 }
 function normalizeContextSpec(v) {
@@ -270,6 +275,7 @@ function normalizeDb(v) {
   out.dailyMinutes = v?.dailyMinutes && typeof v.dailyMinutes === "object" ? v.dailyMinutes : {};
   out.energy = v?.energy === "全部" || ENERGY.includes(v?.energy) ? v.energy : "全部";
   out.filters = normalizeContextFilters(v?.filters);
+  out.homeView = v?.homeView==="card"?"card":"list";
   out.seenByContext = v?.seenByContext && typeof v.seenByContext === "object" ? v.seenByContext : {};
   if (out.lastTaskId && !out.tasks.some(t => t.id === out.lastTaskId && isAvailableTask(t))) out.lastTaskId = null;
   return out;
@@ -288,6 +294,7 @@ function renderStorageStatus() {
     : `<strong>本地 · ${kb} KB</strong>`;
 }
 function save() {
+  if(databaseReadError){storagePersistFailed=true;storageFailureReason="原数据库读取失败，未覆盖";renderStorageStatus();return false;}
   const ok = storageSet(DB_KEY, JSON.stringify(db));
   renderStorageStatus();
   if (!ok && !storageFailureNotified && document.getElementById("toast")) {
@@ -298,11 +305,22 @@ function save() {
   return ok;
 }
 function saveUndo() { /* 当前会话撤销，避免多份大库耗尽本地配额 */ }
+function readInitialDemo(){
+  const el=document.getElementById("initial-demo-data");
+  if(!el)throw Error("缺少示例数据");
+  const parsed=parseImport(JSON.parse(el.textContent));
+  if(parsed.kind!=="backup")throw Error("示例数据无效");
+  return parsed;
+}
 function load() {
   try {
-    const v = JSON.parse(storageGet(DB_KEY) || "null");
-    if (v && typeof v === "object") db = normalizeDb(v);
-  } catch {}
+    // Only a genuinely absent key is a first launch. Read failures and existing empty
+    // databases must never be treated as permission to overwrite personal data.
+    const raw=localStorage.getItem(DB_KEY);const v=JSON.parse(raw || "null");
+    if (raw!==null && (!v || typeof v!=="object" || !Array.isArray(v.tasks))) throw Error("原数据库格式无效");
+    if (raw===null) db=readInitialDemo().data;
+    else db=normalizeDb(v);
+  } catch {databaseReadError=true;}
   try {
     const u = JSON.parse(storageGet(UNDO_KEY) || "[]");
     if (Array.isArray(u)) undoStack = u.slice(-12);
@@ -492,7 +510,9 @@ function groupStats(groupId) {
 }
 
 function dynamicValues(key, tasks = availableTasks()) {
-  return [...new Set(tasks.flatMap(t => key === "kind" ? [t.kind] : (t[key] || [])).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), "zh-CN"));
+  const values=[...new Set(tasks.flatMap(t => key === "kind" ? [t.kind] : (t[key] || [])).filter(Boolean))];
+  const order={place:["在家","公司","出门","路上"],people:["自己","家人朋友","垚垚"],screen:["无屏幕","手机","电脑"],kind:ACTION_KINDS}[key]||[];
+  return values.sort((a,b)=>(order.includes(a)?order.indexOf(a):999)-(order.includes(b)?order.indexOf(b):999)||String(a).localeCompare(String(b),"zh-CN"));
 }
 function filterMeta(tasks = availableTasks()) {
   return {
@@ -513,13 +533,13 @@ function taskMatches(t, f) { return (f.energy === undefined || f.energy === "全
 function currentContextSpec() { return normalizeContextSpec({ energy: db.energy, filters: db.filters }); }
 function contextKeyFromSpec(spec) {
   const x = normalizeContextSpec(spec);
-  return JSON.stringify({ energy:x.energy, screen:x.filters.screen, place:x.filters.place, people:x.filters.people, duration:x.filters.duration, kind:x.filters.kind, groupId:x.filters.groupId, categoryId:x.filters.categoryId, value:x.filters.value, range:x.filters.range, tags:[...x.filters.tags].sort() });
+  return JSON.stringify({ energy:x.energy, screen:x.filters.screen, place:x.filters.place, people:x.filters.people, duration:x.filters.duration, kind:x.filters.kind, groupId:x.filters.groupId, categoryId:x.filters.categoryId, value:x.filters.value, experience:x.filters.experience, easy:x.filters.easy, tags:[...x.filters.tags].sort() });
 }
 function contextKey() { return contextKeyFromSpec(currentContextSpec()); }
 function contextTaskMatches(t, spec) {
   const x = normalizeContextSpec(spec), f = x.filters;
   const tagsOk = !f.tags.length || f.tags.some(tag => (t.tags || []).includes(tag));
-  return (x.energy === "全部" || t.energy === x.energy)
+  return energyAllows(t.energy,x.energy)
     && (f.screen === "全部" || t.screen.includes(f.screen))
     && (f.place === "全部" || t.place.includes(f.place))
     && (f.people === "全部" || t.people.includes(f.people))
@@ -530,8 +550,30 @@ function contextTaskMatches(t, spec) {
     && (f.value === "全部" || t.values.includes(f.value))
     && tagsOk;
 }
-function homePoolFor(spec) { const range=normalizeContextSpec(spec).filters.range; return availableTasks().filter(t => t.preference!=="hidden" && (range==="all" || t.preference===range) && contextTaskMatches(t,spec)); }
-function homePool() { return homePoolFor(currentContextSpec()); }
+function energyAllows(required,available){if(available==="全部")return true;if(available==="未设置")return required==="未设置";const a=ENERGY.indexOf(available),r=ENERGY.indexOf(required);return r>=0&&r<=a;}
+const LIGHT_KINDS=new Set(["休息","欣赏","搜索","阅读"]);
+// Light mode uses existing metadata plus a narrow guard against explicit work/research instructions.
+// This is a recommendation rule only; never rewrite task categories or personal preferences.
+function lightTaskEligible(t){return t.energy==="没电"&&LIGHT_KINDS.has(t.kind)&&!/(^(核查|复盘|分析|总结|梳理|研究|对比)|并查疑问|回看.*花费|看自己不喜欢|观察.*争议|观察.*购买人群)/.test(t.title);}
+function homePoolFor(spec) {const x=normalizeContextSpec(spec);return availableTasks().filter(t=>t.preference!=="hidden"&&contextTaskMatches(t,x)&&(!x.filters.easy||lightTaskEligible(t)));}
+function recommendationWeights(pool,spec=currentContextSpec()){
+ const mode=normalizeContextSpec(spec).filters.experience;
+ const known=new Set(db.records.map(r=>r.taskId));
+ return new Map(pool.map(t=>{const done=known.has(t.id),daily=t.preference==="daily",light=LIGHT_KINDS.has(t.kind),search=t.actions.some(a=>a.type==="search");
+ let w=t.systemSuggestion?30:normalizeContextFilters(spec.filters).easy?(t.kind==="休息"||t.kind==="欣赏"||search?10:2):mode==="familiar"?(done?10:daily?6:1):mode==="explore"?(t.inbox?12:!done&&!daily?7:!done?3:1):(light||search?(!done?9:6):daily?3:2);
+ return [t.id,Math.max(1,w*t.weight)];}));
+}
+const EASY_SUGGESTIONS=[
+ {id:"__easy_funny",title:"看几个搞笑视频",query:"搞笑治愈短视频",platform:"douyin",categoryId:"variety"},
+ {id:"__easy_architecture",title:"欣赏建筑照片",query:"建筑摄影 美图",platform:"browser",categoryId:"photography"},
+ {id:"__easy_nature",title:"看看自然风景",query:"自然风景 舒缓",platform:"browser",categoryId:"photography"}
+].map(s=>({...normalizeTask({...s,energy:"没电",kind:"欣赏",minutes:5,screen:["手机","电脑"],place:["在家","公司","出门","路上"],people:["自己"],preference:"daily"}),...s,systemSuggestion:true}));
+function homePool() {const spec=currentContextSpec(),tasks=homePoolFor(spec);return spec.filters.easy&&!databaseReadError?[...EASY_SUGGESTIONS.filter(t=>!findTask(t.id)&&contextTaskMatches(t,spec)),...tasks]:tasks;}
+function findHomeEntry(id){return findTask(id)||EASY_SUGGESTIONS.find(t=>t.id===id);}
+function easySuggestionAction(t){const inputId="query-"+t.id;return `<input type="hidden" id="${esc(inputId)}" value="${esc(t.query)}"><div class="v5-search-fallback" data-fallback-for="${esc(inputId)}"></div>`;}
+function easySuggestionRow(t){return `<div class="easy-suggestion"><button type="button" class="easy-suggestion-row" data-easy-suggestion="${esc(t.id)}"><span>${esc(t.title)}</span>${uiIcon("search")}</button>${easySuggestionAction(t)}</div>`;}
+function launchEasySuggestion(id){const t=EASY_SUGGESTIONS.find(x=>x.id===id);if(t)searchContent(t.platform,t.query,false,"query-"+t.id);}
+
 function contextEmoji(energy) { return energy === "没电" ? "🫠" : energy === "挺精神" ? "✨" : energy === "有一点电" ? "🙂" : ""; }
 function contextSummary(spec, compact = false) {
   const x = normalizeContextSpec(spec), f=x.filters, parts=[];
@@ -540,7 +582,7 @@ function contextSummary(spec, compact = false) {
   if(f.duration!=="全部")parts.push(f.duration);
   if(f.people!=="全部")parts.push(f.people);
   if(f.screen!=="全部")parts.push(f.screen);
-  parts.push(({daily:"日常",explore:"探索",all:"日常与探索"})[f.range]);
+  if(compact)parts.push(f.easy?"轻松":({familiar:"熟悉",fresh:"新鲜",explore:"探索"})[f.experience]);
   if(f.categoryId!=="全部")parts.push(categoryName(f.categoryId));
   if(f.groupId!=="全部")parts.push(groupName(f.groupId)||"任务组");
   if(f.kind!=="全部")parts.push(f.kind);
@@ -586,17 +628,18 @@ function nextTask() {
   let newRound = false;
   if (!available.length) { seen = []; available = [...pool]; newRound = true; }
   if (db.lastTaskId && available.length > 1) available = available.filter(t => t.id !== db.lastTaskId);
-  const total = available.reduce((sum, t) => sum + t.weight, 0);
+  const weights=recommendationWeights(available);
+  const total = available.reduce((sum, t) => sum + weights.get(t.id), 0);
   let r = Math.random() * total;
   let picked = available[0];
-  for (const t of available) { r -= t.weight; if (r <= 0) { picked = t; break; } }
+  for (const t of available) { r -= weights.get(t.id); if (r <= 0) { picked = t; break; } }
   seen.push(picked.id);
   db.seenByContext[key] = seen;
   db.lastTaskId = picked.id;
   save();
   return { task: picked, newRound };
 }
-function currentTask() { const t = findTask(db.lastTaskId); return isAvailableTask(t) ? t : null; }
+function currentTask() { const t = findHomeEntry(db.lastTaskId); return isAvailableTask(t) ? t : null; }
 function markSeenInContext(id) {
   if (!id) return;
   const pool = homePool(); if (!pool.some(t => t.id === id)) return;
@@ -610,7 +653,7 @@ function resetTrail(id = null) { homeTrailContext = contextKey(); homeTrail = id
 function pruneTrail() {
   const poolIds = new Set(homePool().map(t => t.id));
   const currentId = homeTrail[homeTrailIndex] || null;
-  homeTrail = homeTrail.filter(id => poolIds.has(id) && isAvailableTask(findTask(id)));
+  homeTrail = homeTrail.filter(id => poolIds.has(id) && isAvailableTask(findHomeEntry(id)));
   homeTrailIndex = currentId ? homeTrail.indexOf(currentId) : -1;
 }
 function selectNextAvailable() {
@@ -649,7 +692,7 @@ function nextSlip() {
   while (homeTrailIndex < homeTrail.length - 1) {
     homeTrailIndex++;
     const id = homeTrail[homeTrailIndex];
-    if (homePool().some(t => t.id === id) && isAvailableTask(findTask(id))) { db.lastTaskId = id; save(); renderHome(); animateSlip("next"); return; }
+    if (homePool().some(t => t.id === id) && isAvailableTask(findHomeEntry(id))) { db.lastTaskId = id; save(); renderHome(); animateSlip("next"); return; }
   }
   const t = selectNextAvailable();
   renderHome();
@@ -660,7 +703,7 @@ function prevSlip() {
   ensureTrail();
   for (let i = homeTrailIndex - 1; i >= 0; i--) {
     const id = homeTrail[i];
-    if (homePool().some(t => t.id === id) && isAvailableTask(findTask(id))) { homeTrailIndex = i; db.lastTaskId = id; save(); renderHome(); animateSlip("prev"); return; }
+    if (homePool().some(t => t.id === id) && isAvailableTask(findHomeEntry(id))) { homeTrailIndex = i; db.lastTaskId = id; save(); renderHome(); animateSlip("prev"); return; }
   }
   toast("已经是这一轮的第一笺");
 }
@@ -670,7 +713,7 @@ function userNextSlip(reason = "swipe") {
   const beforeId = before?.id || null;
   nextSlip();
   const afterId = currentTask()?.id || null;
-  if (before && beforeId !== afterId) {
+  if (before && !before.systemSuggestion && beforeId !== afterId) {
     pushTaskSignal(before, "skip", "", reason);
     save();
     renderSignalHistory();
@@ -681,14 +724,14 @@ function userPrevSlip(reason = "swipe") {
   const beforeId = before?.id || null;
   prevSlip();
   const afterId = currentTask()?.id || null;
-  if (before && beforeId !== afterId) {
+  if (before && !before.systemSuggestion && beforeId !== afterId) {
     pushTaskSignal(before, "browse_back", "", reason);
     save();
     renderSignalHistory();
   }
 }
 function setCurrent(id) { const t = findTask(id); db.lastTaskId = isAvailableTask(t) ? t.id : null; markSeenInContext(db.lastTaskId); save(); resetTrail(db.lastTaskId); renderHome(); }
-function startFromLibrary(id) { const t = findTask(id); if (!isAvailableTask(t)) return; manualTaskId=id; db.lastTaskId = id; markSeenInContext(id); save(); resetTrail(id); showScreen("home"); }
+function startFromLibrary(id) { const t = findTask(id); if (!isAvailableTask(t)) return; if(db.activeTimer&&db.activeTimer.taskId!==id)stopTimer(); manualTaskId=id; db.homeView="card"; db.lastTaskId = id; markSeenInContext(id); save(); resetTrail(id); showScreen("home"); }
 
 // Shared filter language and visual order; each existing single-valued field remains single-valued.
 const FILTER_EMPTY = () => ({energy:"全部",duration:"全部",place:"全部",people:"全部",screen:"全部",kind:"全部",value:"全部",mode:"全部",scope:"全部",tags:[]});
@@ -704,29 +747,50 @@ function filterSections(tasks, isContext=false){
   return [["当前状态与条件",[["energy","精力",["全部",...ENERGY]],["place","地点",meta.place],["duration","时间",isContext?CONTEXT_DURATION_OPTIONS:meta.duration],["people","和谁",meta.people],["screen","屏幕",meta.screen]]],["进一步限定",[["kind","行动方式",meta.kind],["value","价值",["全部","滋养","发展"]],...(!isContext?[["mode","性质",[{value:"全部",label:"全部"},{value:"once",label:"一次性"},{value:"repeat",label:"可重复"}]],["scope","大小",["全部",...SCOPE]]]:[])]]];
 }
 function renderFilterRows(containerId, filters, includeEnergy = false, tasks = availableTasks()) {
-  const sections=filterSections(tasks); const html=rows=>rows.map(([key,label,opts])=>optionRow(key,label,opts,filters[key]??"全部")).join("");
-  document.getElementById(containerId).innerHTML=html(sections[0][1]);
-  document.getElementById("libraryFurtherRows").innerHTML=html(sections[1][1]);
+  const sections=filterSections(tasks); const html=rows=>rows.map(([key,label,opts])=>{const current=filters[key]??"全部";return optionRow(key,label,keepFilterOption(opts,current),current);}).join("");
+  document.getElementById(containerId).innerHTML=html(sections[0][1].filter(([k])=>["energy","place"].includes(k)));
+  document.getElementById("libraryFurtherRows").innerHTML=html([...sections[0][1].filter(([k])=>!["energy","place"].includes(k)),...sections[1][1]]);
+}
+function keepFilterOption(opts,current){return opts.some(o=>(typeof o==="string"?o:o.value)===current)||current==="全部"?opts:[...opts,{value:current,label:current+"（无匹配）"}];}
+function categoryFacetOptions(tasks,current,emptyValue="全部"){
+ const counts=new Map();for(const t of tasks){const id=t.categoryId||"__uncategorized";counts.set(id,(counts.get(id)||0)+1);}
+ const opts=[{value:emptyValue,label:"全部方向"},...[...db.categories].filter(c=>counts.has(c.id)||c.id===current).sort((a,b)=>a.name.localeCompare(b.name,"zh-CN")).map(c=>({value:c.id,label:c.name+" · "+(counts.get(c.id)||0)}))];
+ return opts;
 }
 function contextDraftRowsHtml(spec, currentOnly=false) {
-  const x=normalizeContextSpec(spec),rangeTasks=availableTasks().filter(t=>t.preference!=="hidden"&&(x.filters.range==="all"||t.preference===x.filters.range));
+  const x=normalizeContextSpec(spec);
   const groups=[...activeGroups()].sort((a,b)=>a.type.localeCompare(b.type)||a.title.localeCompare(b.title,"zh-CN"));
-  // Current-condition choices must not depend on a task range selected later.
-  const conditions=filterSections(availableTasks().filter(t=>t.preference!=="hidden"),true);
-  const sections=[conditions[0],["想找什么任务",[["range","推荐范围",[{value:"daily",label:"日常"},{value:"explore",label:"探索"},{value:"all",label:"全部"}]],["categoryId","内容方向",[{value:"全部",label:"全部"},...db.categories.filter(c=>rangeTasks.some(t=>t.categoryId===c.id)).sort((a,b)=>a.name.localeCompare(b.name,"zh-CN")).map(c=>({value:c.id,label:c.name}))]],["groupId","任务组",[{value:"全部",label:"全部"},...groups.map(g=>({value:g.id,label:g.title}))]]]],conditions[1]];
-  return (currentOnly?sections.slice(0,1):sections.slice(1)).map(([section,rows])=>`<h3 class="field-section-label">${section}</h3>`+rows.map(([key,label,opts])=>optionRow(key,label,opts,key==="energy"?x.energy:x.filters[key],"context")).join("")).join("")+(currentOnly?"":`<div class="context-condition-row"><div class="filter-label">标签（任一）</div><input class="context-tag-input" id="contextTagInput" value="${esc(x.filters.tags.join("，"))}" placeholder="逗号分隔，可留空"></div><div id="contextTagChoices" class="tag-options"></div>`);
+  const scoped=availableTasks().filter(t=>t.preference!=="hidden");
+  const conditions=filterSections(scoped,true);
+  const categoryCandidates=homePoolFor({...x,filters:{...x.filters,categoryId:"全部"}});
+  const sections=[conditions[0],["想找什么任务",[["range","推荐范围",[{value:"daily",label:"日常"},{value:"explore",label:"探索"},{value:"all",label:"全部"}]],["categoryId","内容方向",categoryFacetOptions(categoryCandidates,x.filters.categoryId)],["groupId","任务组",[{value:"全部",label:"全部任务组"},...groups.map(g=>({value:g.id,label:g.title}))]]]],conditions[1]];
+  const renderRow=([key,label,opts])=>{
+    const current=key==="energy"?x.energy:x.filters[key];
+    if(["categoryId","groupId"].includes(key)){
+      const valid=opts.some(o=>o.value===current), list=valid?opts:[...opts,{value:current,label:"原选项（当前不可用）"}];
+      return `<div class="context-condition-row long-select-row"><label class="filter-label" for="context-${key}">${esc(label)}</label><select class="context-long-select" id="context-${key}" data-context-select="${key}">${list.map(o=>`<option value="${esc(o.value)}" ${o.value===current?"selected":""}>${esc(o.label)}</option>`).join("")}</select></div>`;
+    }
+    return optionRow(key,label,keepFilterOption(opts,current),current,"context");
+  };
+  const sectionHtml=([section,rows])=>`<section class="filter-field-group"><h3 class="field-section-label">${section}</h3>${rows.map(renderRow).join("")}</section>`;
+  if(currentOnly)return sectionHtml([sections[0][0],sections[0][1].filter(([k])=>["energy","place","duration"].includes(k))]);
+  const main=sections[1][1].filter(([key])=>key==="categoryId");
+  const extra=[...sections[0][1].filter(([k])=>["people","screen"].includes(k)),sections[1][1].find(([key])=>key==="groupId"),...sections[2][1]];
+  const n=extra.filter(([key])=>x.filters[key]!=="全部").length+(x.filters.tags.length?1:0);
+  return sectionHtml([sections[1][0],main])+`<details class="filter-advanced" id="contextAdvanced"><summary>更多筛选${n?` <span class="filter-selected-count">${n} 项已选</span>`:""}</summary>${extra.map(renderRow).join("")}<div class="context-condition-row"><div class="filter-label">标签（任一）</div><input class="context-tag-input" id="contextTagInput" value="${esc(x.filters.tags.join("，"))}" placeholder="逗号分隔，可留空"></div><div id="contextTagChoices" class="tag-options"></div></details>`;
 }
 
 function tagOptionsHtml(tasks,selected,scope){const options=[...new Set([...allKnownTags(tasks).slice(0,8),...selected])];return options.length?options.map(tag=>`<label class="multi-option"><input type="checkbox" data-quick-tag="${esc(tag)}" data-tag-scope="${scope}" ${selected.includes(tag)?"checked":""}>${esc(tag)}</label>`).join(""):"";}
-function refreshContextTags(){const el=$("contextTagChoices");if(el&&contextDraft){const x=normalizeContextSpec(contextDraft),tasks=availableTasks().filter(t=>t.preference!=="hidden"&&(x.filters.range==="all"||t.preference===x.filters.range));el.innerHTML=tagOptionsHtml(tasks,x.filters.tags,"context");}}
+function refreshContextTags(){const el=$("contextTagChoices");if(el&&contextDraft){const x=normalizeContextSpec(contextDraft),tasks=availableTasks().filter(t=>t.preference!=="hidden");el.innerHTML=tagOptionsHtml(tasks,x.filters.tags,"context");const category=$("context-categoryId");if(category){const current=x.filters.categoryId,opts=categoryFacetOptions(homePoolFor({...x,filters:{...x.filters,categoryId:"全部"}}),current);if(!opts.some(o=>o.value===current))opts.push({value:current,label:"原选项（当前不可用）"});category.innerHTML=opts.map(o=>`<option value="${esc(o.value)}" ${o.value===current?"selected":""}>${esc(o.label)}</option>`).join("");}const count=["groupId","kind","value","people","screen"].filter(k=>x.filters[k]!=="全部").length+(x.filters.tags.length?1:0),summary=$("contextAdvanced")?.querySelector("summary");if(summary)summary.innerHTML=`更多筛选${count?` <span class="filter-selected-count">${count} 项已选</span>`:""}`;}}
 function renderHomeContextBar() {
-  const el = document.getElementById("homeContextSummary"); if (el) el.textContent = contextSummary(currentContextSpec());
+  const el = $("homeContextSummary"),summary=contextSummary(currentContextSpec()); if(el){el.textContent=summary;el.hidden=summary==="不限条件";}$("homeContextButton").setAttribute("aria-label","筛选："+summary);$("homeContextButton").title="筛选："+summary;$("homeContextButton").classList.toggle("has-conditions",summary!=="不限条件");
 }
 function renderContextModal() {
   if (!contextDraft) contextDraft = clone(currentContextSpec());
+  renderExperienceControls();
   document.getElementById("contextConditionRows").innerHTML = contextDraftRowsHtml(contextDraft,true);
-  document.getElementById("contextTaskRows").innerHTML = contextDraftRowsHtml(contextDraft);refreshContextTags();
-  document.getElementById("contextMatchCount").textContent = `${homePoolFor(contextDraft).length} 个任务`;
+  const advancedOpen=$("contextAdvanced")?.open||false; document.getElementById("contextTaskRows").innerHTML = contextDraftRowsHtml(contextDraft); $("contextAdvanced").open=advancedOpen;refreshContextTags();
+  document.getElementById("contextMatchCount").textContent = `${homePoolFor(contextDraft).length} 个任务`;syncCategoryPickers();
   const presetList = document.getElementById("contextPresetList");
   const presets = [...db.contextPresets].sort((a,b) => (b.useCount||0)-(a.useCount||0) || String(b.lastUsedAt||b.updatedAt).localeCompare(String(a.lastUsedAt||a.updatedAt)));
   presetList.innerHTML = presets.length ? presets.map(p => `<button class="context-preset" data-context-preset="${esc(p.id)}"><strong>${esc(p.title)}</strong><small>${esc(contextSummary(p,true))}${p.useCount ? ` · ${p.useCount} 次` : ""}</small></button><button class="context-preset-delete" data-delete-context-preset="${esc(p.id)}" aria-label="删除 ${esc(p.title)}">×</button>`).join("") : `<span class="context-empty">还没有保存场景</span>`;
@@ -736,7 +800,7 @@ function renderContextModal() {
   recentSection.hidden = !recent.length;
   document.getElementById("recentContextList").innerHTML = recent.map(x => `<button class="context-auto" data-context-auto="${esc(x.key)}"><strong>${esc(contextSummary(x,true))}</strong><small>${x.count} 次 · 最近 ${formatDate(x.lastUsedAt)}</small></button>`).join("");
 }
-function openContextModal() { contextDraft = clone(currentContextSpec()); renderContextModal(); document.getElementById("contextModal").classList.add("show"); }
+function openContextModal() { contextDraft = clone(currentContextSpec()); if($("contextAdvanced"))$("contextAdvanced").open=false; renderContextModal(); document.getElementById("contextModal").classList.add("show"); }
 function closeContextModal() { document.getElementById("contextModal").classList.remove("show"); contextDraft = null; }
 function resetContextDraft() { contextDraft = normalizeContextSpec({ energy: "全部", filters: { screen:"全部", place:"全部", people:"全部", duration:"全部", kind:"全部", groupId:"全部", tags:[] } }); renderContextModal(); }
 function saveContextPreset() {
@@ -795,14 +859,18 @@ function renderHome() {
   const card = document.getElementById("taskCard");
   const t = currentTask(); const pool = homePool();
   card.classList.toggle("has-task", Boolean(t));
+  renderHomeViews(pool);
   renderHomeContextBar();
   document.getElementById("executeBtn").disabled = !t;
   document.getElementById("completeBtn").disabled = !t;
   document.getElementById("homeOpinionBtn").disabled = !t;
   ensureTrail(); renderSlipHint();
+  const system=!!t?.systemSuggestion;
+  $("completeBtn").hidden=system;$("homeOpinionBtn").hidden=system;document.querySelector('.home-actions').classList.toggle('system-suggestion-actions',system);
+  if(system){card.innerHTML=`<div class="task-card-body"><div class="task-title-line"><div class="task-title">${esc(t.title)}</div></div>${db.homeView==='card'?easySuggestionAction(t):''}</div>`;$("executeBtn").textContent="直接搜索";return;}
   if (!t) {
-    card.innerHTML = `<div class="empty-home"><div><strong>${availableTasks().length ? "没有符合条件的任务" : "现在没有可做任务"}</strong><div class="subtle">${allActiveTasks().length ? "可以换个条件、到探索里找内容，或在任务库将任务设为日常。" : "导入个人数据库，或粘贴外部 AI 生成的内容。"}</div><div class="empty-actions"><button class="btn primary" data-go="editor">新增任务</button><button class="btn" data-import>导入 JSON</button></div></div></div>`;
-    document.getElementById("executeBtn").textContent = "开始这个";
+    card.innerHTML = `<div class="empty-home"><div><strong>${availableTasks().length ? "没有符合条件的任务" : "现在没有可做任务"}</strong><div class="subtle">${allActiveTasks().length ? "可以调整条件，或到任务库找内容。" : "导入个人数据库，或粘贴外部 AI 生成的内容。"}</div><div class="empty-actions"><button class="btn primary" data-go="editor">新增任务</button><button class="btn" data-import>导入 JSON</button></div></div></div>`;
+    document.getElementById("executeBtn").textContent = "开始计时";
     document.getElementById("completeBtn").textContent = "完成";
     document.getElementById("homeOpinionBtn").title = "记录想法";
     return;
@@ -832,7 +900,7 @@ function renderGroupFocus() {
     ? `<strong>${s.done}/${s.onceTotal}</strong><span>${s.percent}% · 剩 ${s.left}</span>`
     : `<strong>${s.total}</strong><span>共 ${s.total} 项 · 当前可做 ${available}</span>`;
   el.hidden = false;
-  el.innerHTML = `<div class="group-focus-head"><div><div class="kicker">${g.type === "finite" ? "有限计划" : "开放主题"}</div><h3>${esc(g.title)}</h3></div><div class="group-focus-metric">${metric}</div></div>${g.description ? `<p>${esc(g.description)}</p>` : ""}<div class="group-focus-foot"><span>进行中 ${available}${g.type === "finite" ? ` · 已完成 ${completed}` : ""}</span><button class="link-btn" data-clear-group-filter>退出组视图</button></div>`;
+  el.innerHTML = `<div class="group-focus-head"><div><div class="kicker">${g.type === "finite" ? "有限计划" : "开放主题"}</div><h3>${esc(g.title)}</h3></div><div class="group-focus-metric">${metric}</div></div><div class="group-focus-foot"><span>进行中 ${available}${g.type === "finite" ? ` · 已完成 ${completed}` : ""}</span><button class="link-btn" data-clear-group-filter>退出组视图</button></div>`;
 }
 function renderGroups() {
   const el=document.getElementById("groupList");
@@ -843,14 +911,17 @@ function renderGroups() {
   renderGroupFocus();
 }
 function renderLibraryFilters() {
-  const tasks=libraryTab==="已删除"?deletedTasks():allActiveTasks();
-  const meta=filterMeta(tasks);
-  for(const k of ["screen","place","people","kind"]) if(libraryFilters[k]!=="全部"&&!meta[k].includes(libraryFilters[k])) libraryFilters[k]="全部";
+  const tasks=libraryRangeTasks();
+  renderLibraryCategory();
+  renderBrowseCategories("libraryCategory","libraryBrowseCategories","tasks");
   renderFilterRows("libraryFilterRows",libraryFilters,true,tasks);$("libraryTagChoices").innerHTML=tagOptionsHtml(tasks,libraryFilters.tags||[],"library");
   const active=Object.entries(libraryFilters).filter(([k,v])=>k!=="tags"&&v!=="全部").length+(libraryFilters.tags?.length?1:0)+(selectedGroupId!=="all"?1:0)+($("libraryCategory").value?1:0)+($("libraryPref").value?1:0);
   $("libraryFilterSummary").textContent=active?`筛选 ${active}`:"筛选";
+  const advanced=["kind","value","mode","scope","people","screen","duration"].filter(k=>libraryFilters[k]!=="全部").length+(libraryFilters.tags?.length?1:0)+(selectedGroupId!=="all"?1:0);
+  $("libraryAdvancedCount").textContent=advanced?`${advanced} 项已选`:"";syncCategoryPickers();
 }
-function libraryVisible() {
+function libraryRangeTasks(){const tasks=libraryTab==="已删除"?deletedTasks():libraryTab==="已完成"?completedTasks():availableTasks();const pf=$("libraryPref")?.value||"";return pf?tasks.filter(t=>t.preference===pf):tasks;}
+function libraryVisible(ignoreCategory=false) {
   const query = document.getElementById("taskSearch").value.trim().toLowerCase();
   let tasks;
   if (libraryTab === "已删除") tasks = deletedTasks();
@@ -859,29 +930,41 @@ function libraryVisible() {
   if (selectedGroupId !== "all") tasks = tasks.filter(t => t.groupId === selectedGroupId);
   tasks = tasks.filter(t => taskMatches(t, libraryFilters) && (libraryFilters.value==="全部"||t.values.includes(libraryFilters.value)) && (libraryFilters.mode==="全部"||t.mode===libraryFilters.mode) && (libraryFilters.scope==="全部"||t.scope===libraryFilters.scope) && (!libraryFilters.tags?.length||libraryFilters.tags.some(tag=>t.tags.includes(tag))));
   const catFilter=document.getElementById("libraryCategory")?.value||""; const pf=document.getElementById("libraryPref")?.value||"";
-  if(catFilter) tasks=tasks.filter(t=>t.categoryId===catFilter); if(pf) tasks=tasks.filter(t=>t.preference===pf);
-  if (query) tasks = tasks.filter(t => [categoryName(t.categoryId), t.title, t.content, t.note, t.question, t.kind, ...t.values, prefLabel(t.preference), ...(t.actions||[]).flatMap(a=>[a.topic||"",a.intent||""]), groupName(t.groupId), sourceName(t.sourceTaskId), ...t.tags, ...t.screen, ...t.place, ...t.people].join(" ").toLowerCase().includes(query));
+  if(catFilter&&!ignoreCategory) tasks=tasks.filter(t=>t.categoryId===catFilter); if(pf) tasks=tasks.filter(t=>t.preference===pf);
+  if (query) tasks = tasks.filter(t => [categoryName(t.categoryId), t.title, t.originalTitle, t.content, t.note, t.question, t.kind, ...t.values, prefLabel(t.preference), ...(t.actions||[]).flatMap(a=>[a.topic||"",a.intent||""]), groupName(t.groupId), sourceName(t.sourceTaskId), ...t.tags, ...t.screen, ...t.place, ...t.people].join(" ").toLowerCase().includes(query));
   return tasks.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
 }
 function taskListRow(t, library = false) {
   const deleted=!!t.deletedAt, done=t.mode==="once" && !!t.completedAt;
   const img=safeImage(t.image)||mediaUrl(t.image);
-  const selected=db.items.find(i=>i.id===selectedTaskItems[t.id]);
-  const info=[t.note,t.question].filter(Boolean);
-  const content=(img?`<div class="task-visual compact"><img src="${esc(img)}" alt="" loading="lazy"></div>`:"")+(t.content?`<div class="task-content compact-content">${esc(t.content)}</div>`:"")+resourceHtml(t,true)+(selected?`<div class="selected-object-name">${esc(selected.name)}</div>`:"")+(t.sourceUrl?`<div class="resource-links"><a href="${esc(t.sourceUrl)}" target="_blank" rel="noopener">原始内容</a></div>`:"")+info.map(v=>`<p class="inline-task-note">${esc(v)}</p>`).join("")+sourceContextHtml(t,true);
-  const actions=deleted ? iconButton("restore","恢复任务","data-restore",t.id)+iconButton("trash","彻底删除","data-purge",t.id) : done ? iconButton("restore","重新打开","data-reopen",t.id)+taskActionIcons(t) : taskRowActions(t);
+  const content=(img?`<div class="task-visual compact"><img src="${esc(img)}" alt="" loading="lazy"></div>`:"")+resourceHtml({...t,resources:t.resources.filter(r=>r.type!=="text")},true)+(t.sourceUrl?`<div class="resource-links"><a href="${esc(t.sourceUrl)}" target="_blank" rel="noopener">原始内容</a></div>`:"");
+  const search=iconButton("search","搜索任务相关内容","data-task-search",t.id);
+  const actions=deleted ? iconButton("restore","恢复任务","data-restore",t.id)+iconButton("trash","彻底删除","data-purge",t.id) : done ? iconButton("restore","重新打开","data-reopen",t.id)+search : iconButton("play","做这个","data-start",t.id)+search;
   const select=library?`<label class="select-wrap"><input type="checkbox" data-select-id="${esc(t.id)}" aria-label="选择 ${esc(t.title)}" ${selectedIds.has(t.id)?"checked":""}></label>`:"";
-  const row=`${select}<div class="task-summary-main"><div class="task-row-title" tabindex="0" data-task-edit="${esc(t.id)}" aria-label="${esc(t.title)}，双击编辑">${done?"✓ ":""}${esc(t.title)}</div></div><div class="inline-tools task-row-tools">${actions}</div>`;
+  const more=deleted?"":(done?"":iconButton("complete",t.mode==="once"?"完成任务":"记一次完成","data-complete",t.id)+iconButton("opinion","记想法","data-opinion",t.id))+(t.actions.some(x=>x.type==="select")?iconButton("experience","选择体验对象","data-task-select",t.id):"")+(content?iconButton("link","查看资料","data-row-resources",t.id):"")+iconButton("edit","编辑任务","data-row-edit",t.id);
+  const title=`<div class="task-summary-main"><div class="task-row-title" tabindex="0" data-task-edit="${esc(t.id)}" title="${esc(t.title)}" aria-label="${esc(t.title)}，双击编辑；左滑或右键查看更多操作" aria-haspopup="true" aria-keyshortcuts="Shift+F10">${done?"✓ ":""}${esc(t.title)}</div></div>`;
   const cls=`task-item ${deleted?"deleted":""} ${done?"done":""}`;
-  return content?`<details class="${cls}" data-task-id="${esc(t.id)}"><summary>${row}</summary><div class="task-detail">${content}</div></details>`:`<div class="${cls}" data-task-id="${esc(t.id)}"><div class="task-row">${row}</div></div>`;
+  return `<div class="${cls}" data-task-id="${esc(t.id)}"><div class="task-swipe${more?" has-swipe":""}" style="--tray-width:${(more.match(/<button /g)||[]).length*44}px">${more?`<div class="task-swipe-actions" aria-hidden="true">${more}</div>`:""}<div class="task-row task-row-face">${select}${title}<div class="inline-tools task-row-tools">${actions}</div></div></div>${content?`<div class="task-detail" hidden>${content}</div>`:""}</div>`;
 }
-function taskRowActions(t) {
-  return iconButton("play","做这个","data-start",t.id)+iconButton("complete",t.mode==="once"?"完成任务":"记一次完成","data-complete",t.id)+iconButton("opinion","记想法","data-opinion",t.id)+taskActionIcons(t);
+// Horizontal intent only: never intercept vertical scrolling, and never execute an action on swipe.
+let rowSwipeStart=null, rowSwipeSuppress=null;
+function setRowSwipe(row, open) {
+  if(!row?.classList.contains("has-swipe")||row.closest(".manage-mode"))return;
+  document.querySelectorAll(".task-swipe.is-open").forEach(r=>{if(r!==row){r.classList.remove("is-open");r.querySelector(".task-swipe-actions")?.setAttribute("aria-hidden","true");}});
+  row.classList.toggle("is-open",open);row.querySelector(".task-swipe-actions")?.setAttribute("aria-hidden",String(!open));
 }
+function closeRowSwipes(){document.querySelectorAll(".task-swipe.is-open").forEach(r=>setRowSwipe(r,false));}
+document.addEventListener("pointerdown",e=>{const row=e.target.closest(".task-swipe.has-swipe");if(!row||row.closest(".manage-mode")||e.button!==0||e.target.closest("button,input,a,label"))return;rowSwipeStart={row,x:e.clientX,y:e.clientY,id:e.pointerId};},{passive:true});
+document.addEventListener("pointercancel",()=>{rowSwipeStart=null;});
+document.addEventListener("pointerup",e=>{const a=rowSwipeStart;rowSwipeStart=null;if(!a||a.id!==e.pointerId)return;const dx=e.clientX-a.x,dy=e.clientY-a.y;if(Math.abs(dx)<35||Math.abs(dx)<Math.abs(dy)*1.45)return;setRowSwipe(a.row,dx<0);rowSwipeSuppress={row:a.row,until:Date.now()+500};});
+document.addEventListener("click",e=>{const row=e.target.closest(".task-swipe");if(rowSwipeSuppress?.row===row&&Date.now()<rowSwipeSuppress.until&&!e.target.closest(".task-swipe-actions")){rowSwipeSuppress=null;e.preventDefault();e.stopImmediatePropagation();return;}rowSwipeSuppress=null;if(!row?.classList.contains("is-open"))closeRowSwipes();},true);
+document.addEventListener("contextmenu",e=>{const row=e.target.closest(".task-swipe.has-swipe");if(row&&!row.closest(".manage-mode")){e.preventDefault();setRowSwipe(row,!row.classList.contains("is-open"));}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeRowSwipes();if(e.key==="ContextMenu"||(e.shiftKey&&e.key==="F10")){const row=e.target.closest(".task-swipe.has-swipe");if(row&&!row.closest(".manage-mode")){e.preventDefault();setRowSwipe(row,true);row.querySelector(".task-swipe-actions button")?.focus();}}});
+document.addEventListener("click",e=>{const edit=e.target.closest("[data-row-edit]"),res=e.target.closest("[data-row-resources]");if(edit){closeRowSwipes();openEditor(edit.dataset.rowEdit);return;}if(res){const detail=res.closest(".task-item").querySelector(".task-detail");if(detail)detail.hidden=!detail.hidden;closeRowSwipes();return;}const title=e.target.closest(".task-item [data-task-edit]");if(title&&!title.closest(".manage-mode")){const row=title.closest(".task-swipe"),detail=title.closest(".task-item").querySelector(".task-detail");if(row.classList.contains("is-open")){setRowSwipe(row,false);return;}if(detail)detail.hidden=!detail.hidden;}if(e.target.closest(".task-swipe-actions button"))closeRowSwipes();});
 function renderLibrary() {
   renderCounts(); renderGroups(); renderLibraryFilters();
   const tasks = libraryVisible();
-  document.getElementById("libraryMatchCount").textContent = `${tasks.length} 个任务`; document.getElementById("libraryResultCount").textContent=`${tasks.length} 项`;
+  document.getElementById("libraryMatchCount").textContent = `${tasks.length} 个任务`; document.getElementById("libraryResultCount").textContent=`${tasks.length} 项`; 
   document.getElementById("taskList").classList.toggle("manage-mode", manageMode);
   document.getElementById("manageBtn").textContent = manageMode ? "完成" : "管理";
   if (!tasks.length) { document.getElementById("taskList").innerHTML = `<div class="empty">${libraryTab === "已完成" ? "还没有完成的一次性任务。" : libraryTab === "已删除" ? "没有已删除任务。" : "这里没有符合条件的任务。"}</div>`; updateBulk(); return; }
@@ -912,6 +995,7 @@ function previewEditorImage() {
 function openEditor(id = null) {
   editorReturnScreen = currentScreen === "editor" ? "home" : currentScreen;
   document.querySelectorAll(".editor-list-group").forEach(el=>el.open=el.id==="editorExecutionGroup"||el.id==="editorClassificationGroup");
+  $("editorLegacy").open=false;
   editorTaskId = id; const t = id ? findTask(id) : null;
   document.getElementById("editorTitle").textContent = t ? "编辑任务" : "新增任务";
   document.getElementById("deleteEditBtn").hidden = !t;
@@ -937,7 +1021,7 @@ function openEditor(id = null) {
   document.getElementById("editImageUrls").value = (t?.resources || []).filter(r => r.type === "image").map(r => r.value).join("\n");
   document.getElementById("editLinks").value = (t?.resources || []).filter(r => r.type === "link").map(r => r.value).join("\n");
   if (t && /^data:image\//i.test(t.image || "")) { editorImageData = t.image; document.getElementById("editImageUrl").value = ""; } else document.getElementById("editImageUrl").value = t?.image || "";
-  previewEditorImage(); showScreen("editor");
+  $("editorOperations").hidden=!id; document.querySelectorAll('[data-screen="editor"] .editor-list-group').forEach(d=>d.open=["editorExecutionGroup","editorClassificationGroup"].includes(d.id)); previewEditorImage(); showScreen("editor");
 }
 function collectEditor() {
   const title = document.getElementById("editTitle").value.trim(); if (!title) { toast("先写任务名"); return null; }
@@ -951,7 +1035,7 @@ function collectEditor() {
     energy: document.getElementById("editEnergy").value,
     scope: document.getElementById("editScope").value,
     minutes,
-    duration: minutes ? (document.getElementById("editDuration").value.trim() || `${minutes} 分钟`) : "未设置",
+    duration: document.getElementById("editDuration").value.trim() || (minutes ? `${minutes} 分钟` : "未设置"),
     screen: list(document.getElementById("editScreen").value),
     place: list(document.getElementById("editPlace").value),
     people: list(document.getElementById("editPeople").value),
@@ -982,8 +1066,8 @@ function saveEditor() {
     save(); toast("已保存"); showScreen(editorReturnScreen);
   } else {
     checkpoint("新增任务");
-    const t = normalizeTask({ id: uid("task"), ...data, createdAt: now(), updatedAt: now() });
-    db.tasks.push(t); save(); renderAll(); toast("已加入任务库"); startFromLibrary(t.id);
+    const t = normalizeTask({ id: uid("task"), ...data, inbox:data.preference==="explore", createdAt: now(), updatedAt: now() });
+    db.tasks.push(t); if(!save()){db.tasks.pop();return;} renderAll(); toast("已加入任务库"); showScreen(editorReturnScreen);
   }
 }
 function compressImage(file) {
@@ -1097,7 +1181,7 @@ function clearDeletionLog() { if (!db.deletionLog.length) return; checkpoint("�
 function deleteLog(id) { const item = db.deletionLog.find(x => x.id === id); if (!item) return; checkpoint("删除一条删除记录"); db.deletionLog = db.deletionLog.filter(x => x.id !== id); save(); renderDeletionLog(); toast("记录已删除"); }
 function renderUndo() { const last = undoStack[undoStack.length - 1]; const btn = document.getElementById("undoBtn"), status = document.getElementById("undoStatus"); btn.disabled = !last; status.hidden = !last; status.textContent = last ? last.label : ""; }
 
-function exportDb() { downloadJson({format:"today-what-db-v5",version:5,exportedAt:now(),data:clone(db)},`今天干点啥_v5_${dayKey()}.json`); toast("数据库已导出"); }
+function exportDb() { if(databaseReadError){const raw=storageGet(DB_KEY);if(raw){const url=URL.createObjectURL(new Blob([raw],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download=`今天干点啥_原始本地数据_${dayKey()}.json`;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);return;}} downloadJson({format:"today-what-db-v5",version:5,exportedAt:now(),data:clone(db)},`今天干点啥_v5_${dayKey()}.json`); toast("数据库已导出"); }
 function downloadJson(obj, name) { const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 800); }
 
 function clearDb() { confirmBox("清空数据库", "会清空全部任务、任务组、个人分类与收藏、体验、执行记录和设置。请先导出备份；当前会话可撤销。", () => { checkpoint("清空数据库"); if (db.activeTimer) stopTimer(false); db = emptyDb(); manualTaskId=null; selectedGroupId = "all"; renderLibraryCategory(); save(); resetTrail(null); renderAll(); showScreen("home"); toast("数据库已清空"); }); }
@@ -1105,7 +1189,7 @@ function clearDb() { confirmBox("清空数据库", "会清空全部任务、任�
 function copyText(text,message="已复制") { if(navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(()=>toast(message)).catch(()=>window.prompt("复制这段内容：",text)); else window.prompt("复制这段内容：",text); }
 function copyPrompt(){copyText(IMPORT_PROMPT,"导入提示词已复制");}
 function confirmBox(title, text, action) { confirmAction = action; document.getElementById("confirmTitle").textContent = title; document.getElementById("confirmText").textContent = text; document.getElementById("confirmModal").classList.add("show"); }
-function closeConfirm() { confirmAction = null; document.getElementById("confirmModal").classList.remove("show"); }
+function closeConfirm() { confirmAction = null; document.getElementById("confirmModal").classList.remove("show"); if(pendingImport?.kind==="backup"&&!$("importModal").classList.contains("show"))$("importModal").classList.add("show"); }
 function toast(message, actionLabel, action) { const box = document.getElementById("toast"), text = document.getElementById("toastText"), button = document.getElementById("toastAction"); clearTimeout(toastTimer); text.textContent = message; if (actionLabel && action) { button.hidden = false; button.textContent = actionLabel; button.onclick = () => { box.classList.remove("show"); action(); }; } else button.hidden = true; box.classList.add("show"); toastTimer = setTimeout(() => box.classList.remove("show"), 2600); }
 function showMePage(name = "") {
   if(name==="import"){openImport();return;}
@@ -1116,12 +1200,14 @@ function showMePage(name = "") {
   syncAllSegments();
 }
 function showScreen(name) {
+  closeRowSwipes();
   currentScreen = name;
   if(name === "me") showMePage();
   document.querySelectorAll(".screen").forEach(x => x.classList.toggle("active", x.dataset.screen === name));
-  document.querySelectorAll("[data-nav]").forEach(x => x.classList.toggle("active", x.dataset.nav === name));
+  document.querySelectorAll("[data-nav]").forEach(x => x.classList.toggle("active", x.dataset.nav === (name==="explore"?"library":name)));
   if (name === "home") { ensureCurrentCandidate(); renderHome(); }
   if (name === "library") { renderLibraryCategory(); renderLibrary(); }
+  if(name==="library"||name==="explore")syncUnifiedLibrary(name);
   if (name === "explore") renderExplore();
   if (name === "me") { renderSignalHistory(); renderHistory(); renderDeletionLog(); renderUndo(); renderStorageStatus(); renderContextDataSummary(); renderV5Settings(); }
   renderCounts();
@@ -1133,12 +1219,12 @@ function renderAll() { renderHome(); renderLibrary(); renderHistory(); renderSig
 document.addEventListener("click", e => {
   if(e.target.closest(".task-item>summary .inline-tools button")) e.preventDefault();
   const mePage=e.target.closest("[data-me-open],[data-me-back]"); if(mePage){showMePage(mePage.dataset.meOpen||"");return;}
-  const nav = e.target.closest("[data-nav]"); if (nav) { nav.dataset.nav === "editor" ? openEditor() : showScreen(nav.dataset.nav); return; }
-  const go = e.target.closest("[data-go]"); if (go) { go.dataset.go === "editor" ? openEditor() : showScreen(go.dataset.go); return; }
+  const nav = e.target.closest("[data-nav]"); if (nav) { nav.dataset.nav === "editor" ? openQuickCapture() : showScreen(nav.dataset.nav); return; }
+  const go = e.target.closest("[data-go]"); if (go) { go.dataset.go === "editor" ? openQuickCapture() : showScreen(go.dataset.go); return; }
   const imp = e.target.closest("[data-import]"); if (imp) { openImport(); return; }
   const opinion = e.target.closest("[data-opinion]"); if (opinion) { openTaskOpinion(opinion.dataset.opinion); return; }
   const clearGroup = e.target.closest("[data-clear-group-filter]"); if (clearGroup) { selectedGroupId = "all"; selectedIds.clear(); renderLibrary(); return; }
-  const ck = e.target.closest("[data-context-key]"); if (ck) { if (!contextDraft) contextDraft = clone(currentContextSpec()); const key = ck.dataset.contextKey, value = ck.dataset.contextValue; if (key === "energy") contextDraft.energy = value; else { contextDraft.filters[key] = value; if(key==="range"){contextDraft.filters.categoryId="全部";contextDraft.filters.kind="全部";contextDraft.filters.groupId="全部";contextDraft.filters.tags=[];} } renderContextModal(); return; }
+  const ck = e.target.closest("[data-context-key]"); if (ck) { if (!contextDraft) contextDraft = clone(currentContextSpec()); const key = ck.dataset.contextKey, value = ck.dataset.contextValue; if (key === "energy") contextDraft.energy = value; else { contextDraft.filters[key] = value;  } renderContextModal(); return; }
   const cp = e.target.closest("[data-context-preset]"); if (cp) { const preset = db.contextPresets.find(x => x.id === cp.dataset.contextPreset); if (preset) applyContextSpec(preset, { source:"preset", presetId:preset.id }); return; }
   const ca = e.target.closest("[data-context-auto]"); if (ca) { const auto = contextAggregate().find(x => x.key === ca.dataset.contextAuto); if (auto) applyContextSpec(auto, { source:"manual" }); return; }
   const cdel = e.target.closest("[data-delete-context-preset]"); if (cdel) { e.stopPropagation(); deleteContextPreset(cdel.dataset.deleteContextPreset); return; }
@@ -1158,7 +1244,7 @@ document.addEventListener("click", e => {
   const summary = e.target.closest(".task-item summary"); if (summary && currentScreen==="library" && manageMode && !e.target.closest(".select-wrap")) e.preventDefault();
 });
 document.addEventListener("input", e => { if (e.target?.id === "contextTagInput") { if (!contextDraft) contextDraft = clone(currentContextSpec()); contextDraft.filters.tags = list(e.target.value); refreshContextTags(); document.getElementById("contextMatchCount").textContent = `${homePoolFor(contextDraft).length} 个任务`; } });
-document.addEventListener("change", e => { const box = e.target.closest("[data-select-id]"); if (box) { box.checked ? selectedIds.add(box.dataset.selectId) : selectedIds.delete(box.dataset.selectId); updateBulk(); } });
+document.addEventListener("change", e => { if(e.target.matches("[data-context-select]")){contextDraft.filters[e.target.dataset.contextSelect]=e.target.value;renderContextModal();return;} const box = e.target.closest("[data-select-id]"); if (box) { box.checked ? selectedIds.add(box.dataset.selectId) : selectedIds.delete(box.dataset.selectId); updateBulk(); } });
 
 document.getElementById("homeContextButton").onclick = openContextModal;
 document.getElementById("closeContextBtn").onclick = closeContextModal;
@@ -1166,7 +1252,7 @@ document.getElementById("savePresetBtn").onclick = saveContextPreset;
 document.getElementById("resetContextBtn").onclick = resetContextDraft;
 document.getElementById("applyContextBtn").onclick = () => applyContextSpec(contextDraft || currentContextSpec(), { source:"manual" });
 function closeLibraryFilter(){ $("libraryFilterModal").classList.remove("show");$("libraryFilterToggle").setAttribute("aria-expanded","false"); }
-$("libraryFilterToggle").onclick=()=>{renderLibrary();$("libraryFilterModal").classList.add("show");$("libraryFilterToggle").setAttribute("aria-expanded","true");};
+$("libraryFilterToggle").onclick=()=>{$("libraryAdvanced").open=false;renderLibrary();$("libraryFilterModal").classList.add("show");$("libraryFilterToggle").setAttribute("aria-expanded","true");};
 $("closeLibraryFilterBtn").onclick=closeLibraryFilter;$("applyLibraryFilters").onclick=()=>{closeLibraryFilter();document.querySelector('[data-screen="library"]').scrollTop=0;};
 $("libraryFilterModal").addEventListener("click",e=>{if(e.target===$("libraryFilterModal"))closeLibraryFilter();});
 document.addEventListener("change",e=>{const x=e.target;if(!x.matches("[data-quick-tag]"))return;const tag=x.dataset.quickTag;if(x.dataset.tagScope==="context"&&contextDraft){const arr=contextDraft.filters.tags;contextDraft.filters.tags=x.checked?[...new Set([...arr,tag])]:arr.filter(v=>v!==tag);$("contextTagInput").value=contextDraft.filters.tags.join("，");$("contextMatchCount").textContent=`${homePoolFor(contextDraft).length} 个任务`;refreshContextTags();}else if(x.dataset.tagScope==="library"){const arr=libraryFilters.tags||[];libraryFilters.tags=x.checked?[...new Set([...arr,tag])]:arr.filter(v=>v!==tag);$("libraryTagInput").value=libraryFilters.tags.join("，");selectedIds.clear();renderLibrary();}});
@@ -1174,9 +1260,9 @@ $("librarySearchBtn").onclick=()=>{const bar=$("librarySearchBar");bar.hidden=!b
 $("clearSearchBtn").onclick=()=>{ $("taskSearch").value="";$("librarySearchBar").hidden=true;$("librarySearchBtn").setAttribute("aria-expanded","false");renderLibrary();};
 $("libraryTagInput").oninput=()=>{libraryFilters.tags=list($("libraryTagInput").value);selectedIds.clear();renderLibrary();};
 $("exploreLocalSearchBtn").onclick=()=>{const input=$("exploreLocalFilter");input.hidden=!input.hidden;$("exploreLocalSearchBtn").setAttribute("aria-expanded",String(!input.hidden));if(!input.hidden)input.focus();else{input.value="";renderExplore();}};
-$("exploreWebSearchBtn").onclick=()=>{const panel=document.querySelector('[data-screen="explore"] .v5-panel');panel.hidden=!panel.hidden;$("exploreWebSearchBtn").setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden)$("exploreQuery").focus();};
+$("externalSearchForm").onsubmit=e=>{e.preventDefault();searchContent("browser",$("exploreQuery").value,false,"exploreQuery");};
 document.getElementById("resetLibraryFilters").onclick = () => {libraryFilters=FILTER_EMPTY();selectedGroupId="all";$("libraryCategory").value="";$("libraryPref").value="";$("libraryTagInput").value="";selectedIds.clear();renderLibrary();syncAllSegments();};
-document.getElementById("executeBtn").onclick = () => { const t = currentTask(); if (t) startTimer(t); };
+document.getElementById("executeBtn").onclick = () => { const t = currentTask(); if(t?.systemSuggestion)launchEasySuggestion(t.id);else if (t) startTimer(t); };
 document.getElementById("completeBtn").onclick = () => { const t = currentTask(); if (t) completeTask(t.id, { moveNext: true }); };
 document.getElementById("homeOpinionBtn").onclick = () => { const t = currentTask(); if (t) openTaskOpinion(t.id); };
 document.getElementById("taskSearch").oninput = () => renderLibrary();
@@ -1209,8 +1295,7 @@ document.getElementById("clearDbBtn").onclick = clearDb;
 document.getElementById("cancelImportBtn").onclick = closeImport;
 document.getElementById("mergeImportBtn").onclick = () => commitImport("merge");
 document.getElementById("replaceImportBtn").onclick = () => commitImport("replace");
-document.getElementById("importFile").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { document.getElementById("importText").value = await f.text(); previewImport(); } catch { toast("文件读取失败"); } };
-document.getElementById("pickAnotherImportBtn").onclick = pickImportFile;
+document.getElementById("importFile").onchange = handleImportFile;
 document.getElementById("cancelCompleteBtn").onclick = closeCompletion;
 document.getElementById("confirmCompleteBtn").onclick = () => finalizeCompletion(false);
 document.getElementById("cancelOpinionBtn").onclick = closeTaskOpinion;
@@ -1223,7 +1308,7 @@ let swipeX = null, swipeY = null;
 document.getElementById("taskStage").addEventListener("pointerdown", e => { if (e.target.closest("button,input,select,textarea,a,label,video,summary")) return; swipeX = e.clientX; swipeY = e.clientY; });
 document.getElementById("taskStage").addEventListener("pointercancel",()=>{swipeX=swipeY=null;});
 document.getElementById("taskStage").addEventListener("pointerup", e => { if (swipeX === null) return; const dx = e.clientX - swipeX, dy = e.clientY - swipeY; swipeX = swipeY = null; if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.2) dx < 0 ? userNextSlip("swipe-left") : userPrevSlip("swipe-right"); });
-document.addEventListener("keydown", e => { if (currentScreen !== "home" || document.querySelector(".modal-backdrop.show")) return; const target = e.target; if (["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName) || target?.isContentEditable) return; if (e.key === "ArrowRight") { e.preventDefault(); userNextSlip("keyboard-right"); } else if (e.key === "ArrowLeft") { e.preventDefault(); userPrevSlip("keyboard-left"); } });
+document.addEventListener("keydown", e => { if (currentScreen !== "home" || db.homeView!=="card" || document.querySelector(".modal-backdrop.show")) return; const target = e.target; if (["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName) || target?.isContentEditable) return; if (e.key === "ArrowRight") { e.preventDefault(); userNextSlip("keyboard-right"); } else if (e.key === "ArrowLeft") { e.preventDefault(); userPrevSlip("keyboard-left"); } });
 setInterval(updateHomeTimer, 1000);
 
 
@@ -1257,7 +1342,7 @@ let lastTap=null, tapStart=null;
 document.addEventListener("pointerdown",e=>{if(e.pointerType!=="touch")return;tapStart={x:e.clientX,y:e.clientY,id:taskEditTarget(e.target)};},{passive:true});
 document.addEventListener("pointerup",e=>{if(e.pointerType!=="touch"||!tapStart)return;const start=tapStart;tapStart=null;const id=taskEditTarget(e.target);if(!id||id!==start.id||Math.hypot(e.clientX-start.x,e.clientY-start.y)>12){lastTap=null;return;}const n=Date.now();if(lastTap?.id===id&&n-lastTap.at<360&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<32){lastTap=null;e.preventDefault();openEditor(id);}else lastTap={id,at:n,x:e.clientX,y:e.clientY};});
 document.addEventListener("pointercancel",()=>{tapStart=null;lastTap=null;});
-const LONG_SELECTS=new Set(["editCategory","editGroup","editSourceTask","editKind","libraryCategory","itemCat","importGroup","exploreCategorySelect","exploreMode"]);
+const LONG_SELECTS=new Set(["editCategory","editGroup","editSourceTask","editKind","libraryCategory","itemCat","importGroup","exploreCategorySelect","exploreMode","context-categoryId","context-groupId"]);
 function syncSegments(select){
  if(!select||select.multiple||LONG_SELECTS.has(select.id)||select.options.length<2||select.options.length>5)return;
  let group=select.nextElementSibling;if(!group?.classList.contains("direct-options")){group=document.createElement("div");group.className="direct-options";group.setAttribute("role","radiogroup");group.setAttribute("aria-label",select.labels?.[0]?.textContent?.trim()||select.getAttribute("aria-label")||"选择");select.after(group);select.classList.add("direct-native");}
@@ -1268,24 +1353,126 @@ function syncSegments(select){
 function layoutDynamicLabels(){document.querySelectorAll("#v5ModalBody label:not(.v5-check),.v5-import-controls label").forEach(label=>{if(label.querySelector(":scope > .form-label"))return;const text=Array.from(label.childNodes).filter(x=>x.nodeType===3);if(!text.length)return;const span=document.createElement("span");span.className="form-label";span.textContent=text.map(x=>x.textContent).join("").trim();text.forEach(x=>x.remove());const control=document.createElement("span");control.className="form-control";while(label.firstChild)control.append(label.firstChild);label.append(span,control);});}
 const MULTI_OPTIONS={editScreen:["无屏幕","手机","电脑"],editPlace:["在家","公司","出门","路上"],editPeople:["自己","家人朋友","垚垚"]};
 function syncMultiField(id,options){const input=$(id);if(!input)return;let row=input.nextElementSibling;if(!row?.classList.contains("multi-options")){row=document.createElement("div");row.className="multi-options";input.after(row);row.innerHTML=options.map(v=>`<label class="multi-option"><input type="checkbox" data-multi-value="${esc(v)}">${esc(v)}</label>`).join("")+`<button type="button" class="multi-custom" aria-label="自定义选项">＋</button>`;row.querySelectorAll("[data-multi-value]").forEach(b=>b.onchange=()=>{const values=list(input.value),v=b.dataset.multiValue;input.value=(b.checked?[...new Set([...values,v])]:values.filter(x=>x!==v)).join(", ");syncMultiField(id,options);});row.querySelector(".multi-custom").onclick=()=>{input.classList.toggle("multi-visible");if(input.classList.contains("multi-visible"))input.focus();};input.addEventListener("input",()=>syncMultiField(id,options));}const values=list(input.value);if(values.some(v=>!options.includes(v)))input.classList.add("multi-visible");row.querySelectorAll("[data-multi-value]").forEach(b=>{b.checked=values.includes(b.dataset.multiValue);});}
-function syncAllSegments(){layoutDynamicLabels();document.querySelectorAll("select").forEach(syncSegments);Object.entries(MULTI_OPTIONS).forEach(([id,options])=>syncMultiField(id,options));}
+function syncAllSegments(){syncCategoryPickers();layoutDynamicLabels();document.querySelectorAll("select").forEach(syncSegments);Object.entries(MULTI_OPTIONS).forEach(([id,options])=>syncMultiField(id,options));}
 // Modal/import content is generated on demand; sync just after a render, without observing attribute updates.
 const formObserver=new MutationObserver(records=>{if(records.some(r=>Array.from(r.addedNodes).some(n=>n.nodeType===1&&(n.matches?.("select,label,option")||n.querySelector?.("select,label")))))syncAllSegments();});
 formObserver.observe(document.getElementById("v5ModalBody"),{childList:true,subtree:true});formObserver.observe(document.getElementById("importPreview"),{childList:true,subtree:true});
 document.addEventListener("change",e=>{if(e.target.matches("select"))syncSegments(e.target);});
 
+// V5.9: flexible experience preferences, a finite menu, and quick capture.
+const EXPERIENCE_MODES=[['easy','轻松'],['familiar','熟悉'],['fresh','新鲜'],['explore','探索']];
+function selectedExperience(f){return f.easy?'easy':f.experience;}
+function selectExperience(f,key){f.easy=key==='easy';if(!f.easy)f.experience=key;}
+function renderExperienceControls(){
+ const f=normalizeContextFilters(db.filters), draft=contextDraft?.filters;
+ const markup=(x,attr)=>EXPERIENCE_MODES.map(([key,label])=>`<button type="button" ${attr}="${key}" aria-pressed="${selectedExperience(x)===key}">${label}</button>`).join('');
+ $('homeModes').innerHTML=markup(f,'data-home-experience');
+ if(draft){$('contextModes').innerHTML=markup(normalizeContextFilters(draft),'data-draft-experience');}
+}
+function setExperience(key){
+ if(db.activeTimer)return toast('先停止当前计时，再切换体验');
+ const x=currentContextSpec();selectExperience(x.filters,key);
+ homeBatch=0;homeListKey='';applyContextSpec(x,{close:false,record:false});
+}
+function renderHomeViews(pool){
+ renderExperienceControls();const listMode=db.homeView!=='card'&&!db.activeTimer;
+ $('homeRecommendations').hidden=!listMode;$('taskStage').hidden=listMode;$('cardPaging').hidden=listMode;document.querySelector('.home-actions').hidden=listMode;
+ const viewToggle=$('homeViewToggle'),target=listMode?'刷卡':'列表';viewToggle.innerHTML=listMode?'<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="13" height="15" rx="2"/><path d="M9 2h10a3 3 0 0 1 3 3v11"/></svg>':'<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/></svg>';viewToggle.title='切换为'+target;viewToggle.setAttribute('aria-label',viewToggle.title);
+ if(!listMode){$('homeRecommendationRows').innerHTML='';return;}
+ const key=JSON.stringify([contextKey(),homeBatch,pool.map(t=>t.id),db.records.length]);
+ if(key!==homeListKey){
+   homeListKey=key;const weights=recommendationWeights(pool);let candidates=homeBatch===0?pool.filter(t=>!t.systemSuggestion):[...pool];homeListIds=homeBatch===0?pool.filter(t=>t.systemSuggestion).map(t=>t.id):[];
+   // Weighted sampling without replacement; keep the menu stable while interacting.
+   for(let i=homeListIds.length;i<12&&candidates.length;i++){let r=Math.random()*candidates.reduce((n,t)=>n+weights.get(t.id),0);let ix=candidates.findIndex(t=>(r-=weights.get(t.id))<=0);if(ix<0)ix=candidates.length-1;homeListIds.push(candidates.splice(ix,1)[0].id);}
+ }
+ const tasks=homeListIds.map(findHomeEntry).filter(Boolean);
+ $('homeRecommendationRows').innerHTML=tasks.length?tasks.map(t=>t.systemSuggestion?easySuggestionRow(t):taskListRow(t)).join(''):'<div class="empty">没有符合当前条件的任务。可以调整条件。</div>';
+ $('homeMoreBtn').hidden=pool.length<=12;
+}
+function switchHomeView(view){if(view==='list'&&db.activeTimer)return toast('计时结束后可以返回列表');db.homeView=view;save();renderHome();}
+function syncUnifiedLibrary(name){
+ const mode=name==='library'?'tasks':$('exploreMode').value;
+ document.querySelectorAll('[data-library-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.libraryView===mode)));
+ const screen=document.querySelector(`.screen[data-screen="${name}"]`);const tabs=screen.querySelector('.unified-tabs');tabs.before($('externalSearchForm'));
+ if(name==='explore'&&manageMode){manageMode=false;selectedIds.clear();updateBulk();}
+}
+let quickType='task',quickCollect=false;
+function syncQuickType(){const object=quickType==='object';$('quickHeading').textContent=object?'记对象':'随手记';$('quickTypeToggle').textContent=object?'记任务':'记对象';$('quickTitle').placeholder=object?'想记下什么？':'想做什么？';$('quickTitle').setAttribute('aria-label',object?'对象名称':'任务内容');}
+function openQuickCapture(){if(databaseReadError)return toast('原数据库读取失败，请先备份恢复');quickCollect=currentScreen==='explore'&&$('exploreMode').value==='mine';quickType=quickCollect?'object':'task';syncQuickType();$('quickTitle').value='';$('quickCaptureModal').classList.add('show');$('quickTitle').focus();}
+function closeQuickCapture(){$('quickCaptureModal').classList.remove('show');}
+function saveQuickCapture(){
+ const title=$('quickTitle').value.trim();if(!title)return $('quickTitle').focus();
+ if(quickType==='object'){
+  const categoryId=currentScreen==='explore'?exploreCategory||null:null;
+  const existing=db.items.find(i=>i.name===title&&i.categoryId===categoryId);
+  if(existing)return toast('已有同名对象，可在任务库查找');
+  checkpoint('随手记对象');db.items.push(normalizeItem({name:title,categoryId,preference:'explore',collected:quickCollect}));
+  if(!save()){db.items.pop();return;}closeQuickCapture();renderAll();toast(quickCollect?'已加入收藏':'已加入待尝试');return;
+ }
+ checkpoint('随手记');const t=normalizeTask({title,preference:'explore',mode:'repeat',inbox:true});db.tasks.push(t);
+ if(!save()){db.tasks.pop();return;}closeQuickCapture();homeListKey='';renderAll();toast('已加入待尝试');
+}
+// Browse categories are inline choices. The underlying select remains the single filter state.
+const browseExpanded={tasks:false,objects:false,mine:false};
+function renderBrowseCategories(selectId,hostId,view){
+ const sel=$(selectId),host=$(hostId);if(!sel||!host)return;
+ const selected=sel.value,expanded=!!browseExpanded[view],scope=view==='objects'&&selectId==='exploreCategorySelect';
+ const options=[...sel.options].map(o=>{const m=o.textContent.match(/^(.*?) · (\d+)$/);return {value:o.value,label:o.value===''?'全部':m?m[1]:o.textContent,count:m?Number(m[2]):0};});
+ const all=options.find(o=>o.value==='');
+ const ranked=options.filter(o=>o.value!=='').sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label,'zh-CN'));
+ const chosen=ranked.find(o=>o.value===selected);
+ // Two useful starting choices; a selection made in More must stay visible after collapse.
+ const primary=ranked.slice(0,2);if(chosen&&!primary.includes(chosen))primary.splice(Math.max(0,primary.length-1),1,chosen);
+ const remaining=ranked.filter(o=>!primary.includes(o));const hasMore=remaining.length>0||scope;
+ const chip=o=>`<button type="button" class="browse-chip" data-browse-category="${esc(o.value)}" aria-pressed="${o.value===selected}"${o.value!==''&&o.count===0?' aria-label="'+esc(o.label)+'，无匹配"':''}><span>${esc(o.label)}</span></button>`;
+ const more=hasMore?`<button type="button" class="browse-more" data-browse-more aria-expanded="${expanded}" aria-controls="${hostId}Extra">${expanded?'收起':'更多'}</button>`:'';
+ const scopeButton=scope?`<button type="button" class="browse-scope" data-browse-scope aria-pressed="${showAllObjects}">${showAllObjects?'全部对象 ✓':'查看全部对象'}</button>`:'';
+ host.hidden=!ranked.length&&!scope;host.innerHTML=`<div class="browse-chip-row" role="group" aria-label="按内容分类">${all?chip(all):''}${primary.map(chip).join('')}${more}</div><div id="${hostId}Extra" class="browse-extra"${expanded?'':' hidden'}><div class="browse-chip-row" role="group" aria-label="更多分类">${remaining.map(chip).join('')}</div>${scope&&!showAllObjects?scopeButton:''}</div>${scope&&showAllObjects?scopeButton:''}`;
+ host.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.hasAttribute('data-browse-more')){browseExpanded[view]=!browseExpanded[view];renderBrowseCategories(selectId,hostId,view);$(hostId).querySelector('[data-browse-more]')?.focus({preventScroll:true});return;}
+  if(b.hasAttribute('data-browse-scope')){showAllObjects=!showAllObjects;browseExpanded[view]=false;renderExplore();$(hostId)?.querySelector('[data-browse-scope],[data-browse-more]')?.focus({preventScroll:true});return;}
+  if(b.hasAttribute('data-browse-category')){sel.value=b.dataset.browseCategory;browseExpanded[view]=false;selectedIds.clear();sel.dispatchEvent(new Event('change',{bubbles:true}));$(hostId)?.querySelector('[data-browse-category][aria-pressed="true"]')?.focus({preventScroll:true});}
+ };
+}
+let categoryTarget=null;
+const CATEGORY_PICKER_IDS=['editCategory','libraryCategory','context-categoryId','itemCat'];
+function syncCategoryPickers(){
+ for(const id of CATEGORY_PICKER_IDS){const sel=$(id);if(!sel)continue;let button=sel.nextElementSibling;if(!button?.classList.contains('category-pick-button')){button=document.createElement('button');button.type='button';button.className='category-pick-button';button.setAttribute('aria-haspopup','dialog');button.onclick=()=>openCategoryPicker(sel);sel.after(button);sel.classList.add('category-native');}const opt=sel.selectedOptions[0];button.textContent=(opt?.textContent||'未分类').replace(/ · \d+$/,'');button.setAttribute('aria-label','内容方向：'+button.textContent);button.disabled=sel.disabled;}
+}
+function openCategoryPicker(sel){categoryTarget=sel;$('categorySearch').value='';$('categoryPicker').classList.add('show');const scope=$('allObjectsToggle');scope.hidden=!(sel.id==='exploreCategorySelect'&&$('exploreMode').value==='objects');scope.textContent=showAllObjects?'仅看待尝试':'查看全部对象';scope.setAttribute('aria-pressed',String(showAllObjects));renderCategoryPicker();}
+function closeCategoryPicker(){$('categoryPicker').classList.remove('show');const target=categoryTarget;categoryTarget=null;if(target?.isConnected)target.nextElementSibling?.focus();}
+function renderCategoryPicker(){if(!categoryTarget)return;const q=$('categorySearch').value.trim().toLowerCase();const opts=[...categoryTarget.options].filter(o=>o.textContent.toLowerCase().includes(q));$('categoryRows').innerHTML=opts.map(o=>{const parts=o.textContent.match(/^(.*?) · (\d+)$/);return `<button type="button" class="category-option" data-category-choice="${esc(o.value)}" aria-pressed="${o.value===categoryTarget.value}" ${o.disabled?'disabled':''}><span>${esc(parts?parts[1]:o.textContent)}</span>${parts&&parts[2]==='0'?'<small>无匹配</small>':''}${o.value===categoryTarget.value?'<b>✓</b>':''}</button>`;}).join('')||'<p class="empty">没有匹配方向</p>';}
+$('categorySearch').oninput=renderCategoryPicker;$('categoryClose').onclick=closeCategoryPicker;$('categoryPicker').onclick=e=>{if(e.target===$('categoryPicker'))closeCategoryPicker();};
+$('categoryRows').onclick=e=>{const b=e.target.closest('[data-category-choice]');if(!b||!categoryTarget)return;const sel=categoryTarget;sel.value=b.dataset.categoryChoice;closeCategoryPicker();sel.dispatchEvent(new Event('change',{bubbles:true}));syncCategoryPickers();};
+$('homeViewToggle').onclick=()=>switchHomeView(db.homeView==='card'?'list':'card');$('homeMoreBtn').onclick=()=>{homeBatch++;renderHome();$('homeRecommendations').scrollTop=0;};$('nextCardBtn').onclick=()=>userNextSlip('button');$('prevCardBtn').onclick=()=>userPrevSlip('button');
+$('quickForm').onsubmit=e=>{e.preventDefault();saveQuickCapture();};$('quickClose').onclick=closeQuickCapture;$('quickCaptureModal').onclick=e=>{if(e.target===$('quickCaptureModal'))closeQuickCapture();};$('quickTypeToggle').onclick=()=>{quickType=quickType==='task'?'object':'task';syncQuickType();$('quickTitle').focus();};$('quickDetails').onclick=()=>{const text=$('quickTitle').value;closeQuickCapture();if(quickType==='object'){editItem(null,null,text,quickCollect);}else{openEditor();$('editTitle').value=text;}};
+$('allObjectsToggle').onclick=()=>{closeCategoryPicker();showAllObjects=!showAllObjects;renderExplore();};
+document.addEventListener('click',e=>{
+ const home=e.target.closest('[data-home-experience]');if(home){setExperience(home.dataset.homeExperience);return;}
+ const scene=e.target.closest("[data-suggested-scene]");if(scene&&contextDraft){const m=scene.dataset.suggestedScene;contextDraft=normalizeContextSpec({energy:m==="evening"?"没电":m==="noon"?"有一点电":"全部",filters:{place:"在家",duration:m==="morning"?"10 分钟内":"30 分钟内",experience:m==="noon"?"fresh":"familiar",easy:m==="evening"}});renderContextModal();return;}
+ const draft=e.target.closest('[data-draft-experience]');if(draft&&contextDraft){selectExperience(contextDraft.filters,draft.dataset.draftExperience);renderContextModal();return;}
+ const easy=e.target.closest('[data-easy-suggestion]');if(easy){launchEasySuggestion(easy.dataset.easySuggestion);return;}
+ const view=e.target.closest('[data-library-view]');if(view){const m=view.dataset.libraryView;if(m==='tasks')showScreen('library');else{$('exploreMode').value=m;showScreen('explore');}return;}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('categoryPicker').classList.contains('show'))closeCategoryPicker();else if($('quickCaptureModal').classList.contains('show'))closeQuickCapture();}});
+
 initV5();
 load();
 renderLibraryCategory();
 
-if (db.activeTimer && !findTask(db.activeTimer.taskId)) db.activeTimer = null;
-if (!homePool().some(t=>t.id===db.lastTaskId)) db.lastTaskId = homePool()[0]?.id || null;
+if (db.activeTimer && !isAvailableTask(findTask(db.activeTimer.taskId))) db.activeTimer = null;
+if(db.activeTimer){db.lastTaskId=db.activeTimer.taskId;manualTaskId=db.lastTaskId;db.homeView="card";}
+else if (!homePool().some(t=>t.id===db.lastTaskId)) db.lastTaskId = homePool()[0]?.id || null;
 resetTrail(db.lastTaskId);
 if (db.lastTaskId) { markSeenInContext(db.lastTaskId); save(); }
 renderAll(); showScreen("home");
+if(databaseReadError)toast("原数据库读取失败，未覆盖。请先导出原始数据。","导出",exportDb);
 
-
-const APP_BUILD_LABEL = "5.4.0";
+// The visual viewport is used on older Safari when dvh is not supported.
+function syncLegacyViewport(){if(!window.CSS?.supports?.("height","100dvh"))document.documentElement.style.setProperty("--legacy-viewport",`${window.innerHeight}px`);}
+syncLegacyViewport();window.addEventListener("resize",syncLegacyViewport,{passive:true});window.addEventListener("orientationchange",syncLegacyViewport,{passive:true});
+const APP_BUILD_LABEL = "5.9.1";
 document.getElementById("appVersion").textContent=APP_BUILD_LABEL;
 function setAppUpdateStatus(text, summary = "已就绪") {
  const status=document.getElementById("appUpdateStatus"), summaryEl=document.getElementById("appUpdateSummary");
@@ -1295,11 +1482,11 @@ function offlineSupported(){return window.isSecureContext && "serviceWorker" in 
 async function getAppServiceWorkerRegistration(createIfMissing=false){if(!offlineSupported())return null;let r=await navigator.serviceWorker.getRegistration();if(!r&&createIfMissing)r=await navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"});return r;}
 function sendServiceWorkerMessage(worker,message,timeoutMs=20000){return new Promise((resolve,reject)=>{if(!worker)return reject(Error("离线服务尚未就绪"));const channel=new MessageChannel();const timer=setTimeout(()=>{channel.port1.close();reject(Error("操作超时"));},timeoutMs);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();if(e.data?.ok)resolve(e.data);else reject(Error(e.data?.error||"操作失败"));};worker.postMessage(message,[channel.port2]);});}
 async function readyWorker(registration){if(!registration)throw Error("不支持离线应用");const ready=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error("离线初始化超时")),16000))]);return ready.active||registration.active;}
-async function inspectOffline(){const r=await getAppServiceWorkerRegistration(false);if(!r)return false;const worker=await readyWorker(r);const result=await sendServiceWorkerMessage(worker,{type:"SHELL_STATUS"},2500);return result.ready;}
-async function checkAppUpdate(){const btn=document.getElementById("checkAppUpdateBtn");btn.disabled=true;const previous=document.getElementById("appUpdateSummary").textContent;setAppUpdateStatus("检查中",previous);try{const r=await getAppServiceWorkerRegistration(true);if(!r)throw Error("请通过 HTTPS 打开应用");await r.update().catch(()=>{});const worker=await readyWorker(r);const result=await sendServiceWorkerMessage(worker,{type:"REFRESH_APP_SHELL"},45000);setAppUpdateStatus(result.changed===false?"已是最新版":"已更新","已就绪");if(result.changed!==false){toast("更新完成");setTimeout(()=>location.reload(),250);}else toast("已是最新版");}catch(e){setAppUpdateStatus("更新失败",previous);toast("更新未完成，现有本地数据不变");}finally{btn.disabled=false;}}
+async function inspectOffline(){const r=await getAppServiceWorkerRegistration(false);if(!r)return false;const worker=await readyWorker(r);const result=await sendServiceWorkerMessage(worker,{type:"SHELL_STATUS"},2500);$("cachedAppVersion").textContent=result.version||"待确认";return result.ready;}
+async function checkAppUpdate(){const btn=document.getElementById("checkAppUpdateBtn");btn.disabled=true;const previous=document.getElementById("appUpdateSummary").textContent;setAppUpdateStatus("检查中",previous);try{const r=await getAppServiceWorkerRegistration(true);if(!r)throw Error("请通过 HTTPS 打开应用");await r.update().catch(()=>{});const worker=await readyWorker(r);const result=await sendServiceWorkerMessage(worker,{type:"REFRESH_APP_SHELL"},45000);$("cachedAppVersion").textContent=result.version||"待确认";setAppUpdateStatus(result.changed===false?"已是最新版":"已更新","已就绪");if(result.changed!==false||result.version!==APP_BUILD_LABEL){toast("更新完成");setTimeout(()=>location.reload(),250);}else toast("已是最新版");}catch(e){setAppUpdateStatus("更新失败",previous);toast("更新未完成："+(e.message||"请检查网络"));}finally{btn.disabled=false;}}
 async function initOfflineApp(){
  if(!offlineSupported()){setAppUpdateStatus("","未启用 · HTTPS");return;}
- try{let r=await getAppServiceWorkerRegistration(false);if(!r){setAppUpdateStatus("","首次缓存中");r=await getAppServiceWorkerRegistration(true);}const worker=await readyWorker(r);const result=await sendServiceWorkerMessage(worker,{type:"SHELL_STATUS"},3500);setAppUpdateStatus("",result.ready?"已就绪":"需联网缓存");}catch(e){setAppUpdateStatus("","待确认");}
+ try{let r=await getAppServiceWorkerRegistration(false);if(!r){setAppUpdateStatus("","首次缓存中");r=await getAppServiceWorkerRegistration(true);}const worker=await readyWorker(r);const result=await sendServiceWorkerMessage(worker,{type:"SHELL_STATUS"},3500);$("cachedAppVersion").textContent=result.version||"待确认";setAppUpdateStatus("",result.ready?(result.version===APP_BUILD_LABEL?"已就绪":"版本不同 · 检查更新"):"需联网缓存");}catch(e){setAppUpdateStatus("","待确认");}
  try{if(navigator.storage?.persist&&!(await navigator.storage.persisted()))document.getElementById("persistStorageBtn").hidden=false;}catch{}
 }
 document.getElementById("persistStorageBtn").onclick=async()=>{try{const ok=await navigator.storage.persist();if(ok)document.getElementById("persistStorageBtn").hidden=true;toast(ok?"已获得持久存储权限":"浏览器未授予权限，请保留备份");}catch{toast("当前浏览器不支持存储保护");}};
