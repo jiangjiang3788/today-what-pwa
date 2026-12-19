@@ -9,6 +9,16 @@ const OPTIONAL = ['./manifest.webmanifest','./icons/icon-192.png','./icons/icon-
 const LEGACY_PATHS = ['./','./index.html','./css/app.css','./js/app.js','./js/v5.js',...OPTIONAL];
 const RELEASE = url('./release.json');
 const INDEX = url('./index.html');
+const ROOT = url('./');
+// FetchEvent navigation requests use redirect: manual. A followed redirect's
+// Response retains its URL list even after cloning and CacheStorage round trips.
+// A fresh Response has no redirect history. Keep the decoded HTML and headers.
+function navigationSafe(response){
+ if(!response.redirected)return response;
+ const headers=new Headers(response.headers);
+ for(const name of ['content-encoding','content-length','transfer-encoding'])headers.delete(name);
+ return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+}
 async function readPointer(){try{const c=await caches.open(META),r=await c.match(POINTER);return r?await r.json():null;}catch{return null;}}
 async function writePointer(p){const c=await caches.open(META);await c.put(POINTER,new Response(JSON.stringify(p),{headers:{'Content-Type':'application/json'}}));}
 async function sha256(response){const buf=await response.clone().arrayBuffer();return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),b=>b.toString(16).padStart(2,'0')).join('');}
@@ -35,7 +45,7 @@ async function stageShell(release,previous){
  const name=PREFIX+'release-'+Date.now()+'-'+Math.random().toString(36).slice(2);
  let verifiedIndex=null;
  try{
-  const index=await network(INDEX);
+  const index=navigationSafe(await network(ROOT));
   if(release.indexSha256&&await sha256(index)!==release.indexSha256)throw Error('\u53d1\u5e03\u6587\u4ef6\u7248\u672c\u4e0d\u4e00\u81f4');
   // Current HTML includes all executable code, styles and initial data. Legacy shells still need their dependencies.
   const paths=release.indexSha256?[]:LEGACY_PATHS.filter(x=>x!=='./'&&x!=='./index.html');
@@ -86,8 +96,8 @@ self.addEventListener('fetch',e=>{
  const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);if(u.origin!==BASE.origin||!u.pathname.startsWith(BASE.pathname))return;
  // Never replace media, data files or other same-origin pages with the app shell.
  if(r.mode==='navigate'&&(u.pathname===BASE.pathname||u.pathname===new URL(INDEX).pathname)){
-  e.respondWith(navigate(u.searchParams.get('repair')==='1'));return;
+  e.respondWith(navigate(u.searchParams.get('repair')==='1').then(navigationSafe));return;
  }
  if(!LEGACY_PATHS.map(url).includes(r.url)&&r.url!==RELEASE)return;
- e.respondWith((async()=>{try{const p=await readPointer();if(p?.cache&&await caches.has(p.cache)){const hit=await (await caches.open(p.cache)).match(r.url);if(hit)return hit;}}catch{}return fetch(r);})());
+ e.respondWith((async()=>{try{const p=await readPointer();if(p?.cache&&await caches.has(p.cache)){const hit=await (await caches.open(p.cache)).match(r.url);if(hit)return (r.url===ROOT||r.url===INDEX)&&r.redirect!=='follow'?navigationSafe(hit):hit;}}catch{}return fetch(r);})());
 });

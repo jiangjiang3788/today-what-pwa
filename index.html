@@ -2,7 +2,7 @@
 
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8"/><meta name="todaywhat-build" content="5.9.2"/>
+<meta charset="utf-8"/><meta name="todaywhat-build" content="5.9.3"/>
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <meta content="#fdfbf7" name="theme-color"/>
 <meta content="今天干点啥：从自己的任务库里翻一张现在就能做的小笺，也能用任务组追踪进度，并记录你对任务的真实看法。" name="description"/>
@@ -754,7 +754,7 @@ select:not(.direct-native){background-image:url("data:image/svg+xml,%3Csvg xmlns
 <div class="settings-row form-row"><label for="v5Browser">浏览器搜索</label><select id="v5Browser"><option value="baidu">百度</option><option value="bing">必应</option><option value="google">Google</option></select></div>
 <div class="settings-row form-row"><label for="v5MediaBase">媒体地址</label><input id="v5MediaBase" inputmode="url" placeholder="未设置" type="url"/></div>
 </div></section><section class="me-subpage" data-me-page="data" hidden=""><div class="section-head me-subhead"><button aria-label="返回我的" class="me-back" data-me-back="" type="button"><span aria-hidden="true">‹</span> 我的</button><h2 tabindex="-1">数据与备份</h2></div><div class="settings-list"><div class="settings-row"><span>存储</span><span class="setting-value" id="storageStatus">本地</span></div><button class="settings-row" id="exportDbBtn"><span>导出备份</span><span class="setting-chevron">›</span></button><button class="settings-row" id="undoBtn"><span>撤销上次操作</span><span class="setting-value" hidden="" id="undoStatus"></span><span class="setting-chevron">›</span></button></div><div class="settings-list" role="group" aria-label="恢复数据"><button class="settings-row" data-me-open="import" type="button"><span>导入内容 / 备份</span><span aria-hidden="true" class="setting-chevron">›</span></button></div></section><section class="me-subpage" data-me-page="app" hidden=""><div class="section-head me-subhead"><button aria-label="返回我的" class="me-back" data-me-back="" type="button"><span aria-hidden="true">‹</span> 我的</button><h2 tabindex="-1">应用与版本</h2></div><div class="settings-list"><button class="settings-row" id="checkAppUpdateBtn"><span>检查更新</span><span class="setting-value" hidden="" id="appUpdateStatus"></span><span class="setting-chevron">›</span></button>
-<div class="settings-row"><span>版本</span><span class="setting-value" id="appVersion">5.9.2</span></div>
+<div class="settings-row"><span>版本</span><span class="setting-value" id="appVersion">5.9.3</span></div>
 <div class="settings-row"><span>离线状态</span><span class="setting-value" id="appUpdateSummary">检查中</span></div><div class="settings-row"><span>本地缓存版本</span><span class="setting-value" id="cachedAppVersion">待确认</span></div>
 <button class="settings-row" hidden="" id="persistStorageBtn"><span>保护本地存储</span><span class="setting-chevron">›</span></button>
 </div></section><section class="me-subpage" data-me-page="other" hidden=""><div class="section-head me-subhead"><button aria-label="返回我的" class="me-back" data-me-back="" type="button"><span aria-hidden="true">‹</span> 我的</button><h2 tabindex="-1">其他设置</h2></div><div class="settings-list"><button class="settings-row" data-help="me"><span>关于与帮助</span><span class="setting-chevron">›</span></button></div><div class="settings-list" role="group" aria-label="重置"><button class="settings-row danger" id="clearDbBtn">清空数据库</button></div></section></section>
@@ -2423,7 +2423,7 @@ function resumeCurrentScreen(){swipeX=swipeY=null;rowSwipeStart=rowSwipeSuppress
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeCurrentScreen();});
 window.addEventListener('pageshow',resumeCurrentScreen);
 
-const APP_BUILD_LABEL = "5.9.2";
+const APP_BUILD_LABEL = "5.9.3";
 document.getElementById("appVersion").textContent=APP_BUILD_LABEL;
 function setAppUpdateStatus(text, summary = "已就绪") {
  const status=document.getElementById("appUpdateStatus"), summaryEl=document.getElementById("appUpdateSummary");
