@@ -2,7 +2,7 @@
 
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8"/><meta name="todaywhat-build" content="5.9.1"/>
+<meta charset="utf-8"/><meta name="todaywhat-build" content="5.9.2"/>
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <meta content="#fdfbf7" name="theme-color"/>
 <meta content="今天干点啥：从自己的任务库里翻一张现在就能做的小笺，也能用任务组追踪进度，并记录你对任务的真实看法。" name="description"/>
@@ -754,7 +754,7 @@ select:not(.direct-native){background-image:url("data:image/svg+xml,%3Csvg xmlns
 <div class="settings-row form-row"><label for="v5Browser">浏览器搜索</label><select id="v5Browser"><option value="baidu">百度</option><option value="bing">必应</option><option value="google">Google</option></select></div>
 <div class="settings-row form-row"><label for="v5MediaBase">媒体地址</label><input id="v5MediaBase" inputmode="url" placeholder="未设置" type="url"/></div>
 </div></section><section class="me-subpage" data-me-page="data" hidden=""><div class="section-head me-subhead"><button aria-label="返回我的" class="me-back" data-me-back="" type="button"><span aria-hidden="true">‹</span> 我的</button><h2 tabindex="-1">数据与备份</h2></div><div class="settings-list"><div class="settings-row"><span>存储</span><span class="setting-value" id="storageStatus">本地</span></div><button class="settings-row" id="exportDbBtn"><span>导出备份</span><span class="setting-chevron">›</span></button><button class="settings-row" id="undoBtn"><span>撤销上次操作</span><span class="setting-value" hidden="" id="undoStatus"></span><span class="setting-chevron">›</span></button></div><div class="settings-list" role="group" aria-label="恢复数据"><button class="settings-row" data-me-open="import" type="button"><span>导入内容 / 备份</span><span aria-hidden="true" class="setting-chevron">›</span></button></div></section><section class="me-subpage" data-me-page="app" hidden=""><div class="section-head me-subhead"><button aria-label="返回我的" class="me-back" data-me-back="" type="button"><span aria-hidden="true">‹</span> 我的</button><h2 tabindex="-1">应用与版本</h2></div><div class="settings-list"><button class="settings-row" id="checkAppUpdateBtn"><span>检查更新</span><span class="setting-value" hidden="" id="appUpdateStatus"></span><span class="setting-chevron">›</span></button>
-<div class="settings-row"><span>版本</span><span class="setting-value" id="appVersion">5.9.1</span></div>
+<div class="settings-row"><span>版本</span><span class="setting-value" id="appVersion">5.9.2</span></div>
 <div class="settings-row"><span>离线状态</span><span class="setting-value" id="appUpdateSummary">检查中</span></div><div class="settings-row"><span>本地缓存版本</span><span class="setting-value" id="cachedAppVersion">待确认</span></div>
 <button class="settings-row" hidden="" id="persistStorageBtn"><span>保护本地存储</span><span class="setting-chevron">›</span></button>
 </div></section><section class="me-subpage" data-me-page="other" hidden=""><div class="section-head me-subhead"><button aria-label="返回我的" class="me-back" data-me-back="" type="button"><span aria-hidden="true">‹</span> 我的</button><h2 tabindex="-1">其他设置</h2></div><div class="settings-list"><button class="settings-row" data-help="me"><span>关于与帮助</span><span class="setting-chevron">›</span></button></div><div class="settings-list" role="group" aria-label="重置"><button class="settings-row danger" id="clearDbBtn">清空数据库</button></div></section></section>
@@ -807,8 +807,38 @@ function itemTried(i){return i.experienced===true||itemExperienceCount(i.id)>0;}
 function queryFor(topic,intent=""){return [topic,intent].map(x=>String(x||"").trim()).filter(Boolean).join(" ");}
 function detectDevice(){if(db.settings.device!=="auto")return db.settings.device;const ua=navigator.userAgent||"";if(/Android/i.test(ua))return "android";if(/iPad|iPhone|iPod/i.test(ua)||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1))return "ios";return "desktop";}
 const PLATFORMS={xhs:{name:"小红书",web:q=>`https://www.xiaohongshu.com/search_result?keyword=${q}`,app:q=>`xhsdiscover://search/result?keyword=${q}`},douyin:{name:"抖音",web:q=>`https://www.douyin.com/search/${q}`,app:q=>`snssdk1128://search?keyword=${q}`,androidOnly:true},bili:{name:"B站",web:q=>`https://search.bilibili.com/all?keyword=${q}`,app:q=>`bilibili://search?keyword=${q}`},browser:{name:"浏览器",web:q=>({baidu:`https://www.baidu.com/s?wd=${q}`,bing:`https://www.bing.com/search?q=${q}`,google:`https://www.google.com/search?q=${q}`})[db.settings.browserSearch]},zhihu:{name:"知乎",web:q=>`https://www.zhihu.com/search?type=content&q=${q}`,app:q=>`zhihu://search?q=${q}`}};
-function searchButtons(inputId){return `<div class="v5-search-buttons">${Object.entries(PLATFORMS).map(([k,p])=>`<button class="btn small" data-search-platform="${k}" data-query-id="${esc(inputId)}">${p.name}</button>`).join("")}<button class="btn small" data-copy-query="${esc(inputId)}">复制词</button></div><div class="v5-search-fallback" data-fallback-for="${esc(inputId)}"></div>`;}
-function searchContent(platform,raw,forceWeb=false,originId=""){const text=String(raw||"").trim();if(!text)return toast("先输入搜索词");const p=PLATFORMS[platform];if(!p)return;const q=encodeURIComponent(text),web=p.web(q),device=detectDevice();const app=!forceWeb&&db.settings.openMode==="auto"&&device!=="desktop"&&p.app&&(!p.androidOnly||device==="android");if(app){const target=[...document.querySelectorAll("[data-fallback-for]")].find(x=>x.dataset.fallbackFor===originId);if(target)target.innerHTML=`<span>若未打开 App：</span><a href="${esc(web)}" target="_blank" rel="noopener">网页搜索</a> · <button class="link-btn" data-copy-query="${esc(originId)}">复制关键词</button>`;location.href=p.app(q);}else window.open(web,"_blank","noopener,noreferrer");}
+function searchButtons(inputId){return `<div class="v5-search-buttons">${Object.entries(PLATFORMS).map(([k,p])=>`<button type="button" class="btn small" data-search-platform="${k}" data-query-id="${esc(inputId)}">${p.name}</button>`).join("")}<button type="button" class="btn small" data-copy-query="${esc(inputId)}">复制词</button></div><div class="v5-search-fallback" data-fallback-for="${esc(inputId)}"></div>`;}
+// Each search is a fresh, synchronous user gesture. Never retry an external app automatically.
+let externalSearchAttempt=null;
+function clearExternalSearch(){
+ if(externalSearchAttempt)clearTimeout(externalSearchAttempt.timer);
+ externalSearchAttempt=null;
+ document.querySelectorAll('.v5-search-fallback').forEach(el=>{el.textContent='';});
+}
+function openExternalApp(url){
+ const a=document.createElement('a');a.href=url;a.target='_self';a.hidden=true;
+ document.body.append(a);try{a.click();}finally{a.remove();}
+}
+function searchContent(platform,raw,forceWeb=false,originId=""){
+ const text=String(raw||"").trim();if(!text)return toast("先输入搜索词");const p=PLATFORMS[platform];if(!p)return;
+ clearExternalSearch();
+ const q=encodeURIComponent(text),web=p.web(q),device=detectDevice();
+ const app=!forceWeb&&db.settings.openMode==="auto"&&device!=="desktop"&&p.app&&(!p.androidOnly||device==="android");
+ const target=[...document.querySelectorAll('[data-fallback-for]')].find(x=>x.dataset.fallbackFor===originId&&!x.closest('[hidden],.screen:not(.active),.modal-backdrop:not(.show)'));
+ const attempt={timer:null};externalSearchAttempt=attempt;
+ const fallback=()=>{if(externalSearchAttempt!==attempt||document.hidden)return;
+   if(target?.isConnected)target.innerHTML=`<span>没打开？</span> <a href="${esc(web)}" target="_blank" rel="noopener noreferrer">网页搜索</a> · <button type="button" class="link-btn" data-copy-search-text="${esc(text)}">复制关键词</button>`;
+   else if(app)toast('未打开？可以再次搜索或在设置中选择网页方式');
+ };
+ if(app){attempt.timer=setTimeout(fallback,1500);try{openExternalApp(p.app(q));}catch{clearTimeout(attempt.timer);fallback();}}
+ else{try{window.open(web,"_blank","noopener,noreferrer");}catch{fallback();}}
+}
+// A successful handoff normally hides the page. Returning should leave the search term,
+// modal, selected task and scroll position untouched, with no stale fallback or pending retry.
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearExternalSearch();});
+window.addEventListener('pagehide',clearExternalSearch);
+window.addEventListener('pageshow',e=>{if(e.persisted)clearExternalSearch();});
+
 function searchBox(id,query=""){return `<div class="v5-search"><input class="v5-query" id="${esc(id)}" placeholder="搜索词，可修改" value="${esc(query)}">${searchButtons(id)}</div>`;}
 function selectObjects(action){return db.items.filter(i=>(i.collected||(!action.experiencedOnly&&action.objectType==="hobby"))&&i.preference!=="hidden"&&(!action.categoryId||i.categoryId===action.categoryId)&&(action.objectType==="any"||i.type===action.objectType)&&(!action.experiencedOnly||itemTried(i))).sort((a,b)=>(b.preference==="daily")-(a.preference==="daily")||a.name.localeCompare(b.name,"zh-CN"));}
 // One coherent icon language. Only configured actions are visible beside a task title.
@@ -857,7 +887,7 @@ function openCategoryManager(){
 }
 
 function openV5Modal(title,body,saveFn,saveLabel="保存"){v5Save=saveFn;$("v5ModalTitle").textContent=title;$("v5ModalBody").innerHTML=body;$("v5ModalSave").hidden=!saveFn;$("v5ModalSave").textContent=saveLabel;$("v5Modal").classList.add("show");syncAllSegments();}
-function closeV5Modal(){v5Save=null;$("v5Modal").classList.remove("show");}
+function closeV5Modal(){clearExternalSearch();v5Save=null;$("v5Modal").classList.remove("show");}
 function refreshV5(){save();renderLibraryCategory();ensureCurrentCandidate();renderAll();}
 function editCategory(id){const c=db.categories.find(x=>x.id===id);openV5Modal(c?"编辑分类":"新建分类",`<label>名称<input id="catName" value="${esc(c?.name||"")}"></label><label>方向偏好<select id="catPref">${prefOptions(c?.preference||"explore")}</select></label>${c?`<label class="v5-check"><input type="checkbox" id="catApply"> 同时更新此分类下全部任务的推荐范围</label><button class="btn small danger" id="removeCategory">删除分类（内容转为未分类）</button>`:""}`,()=>{const name=$("catName").value.trim();if(!name)return toast("请输入名称");if(db.categories.some(x=>x.name===name&&x.id!==c?.id))return toast("已有同名分类");checkpoint("保存分类");const v={name,preference:$("catPref").value};if(c){Object.assign(c,v);if($("catApply")?.checked)db.tasks.filter(t=>t.categoryId===c.id).forEach(t=>{t.preference=v.preference;t.updatedAt=now();});}else {const n=normalizeCategory(v);db.categories.push(n);}closeV5Modal();refreshV5();});if(c)$("removeCategory").onclick=()=>{closeV5Modal();confirmBox("删除分类","任务和对象将保留，改为未分类。",()=>{checkpoint("删除分类");db.categories=db.categories.filter(x=>x.id!==c.id);db.tasks.forEach(t=>{if(t.categoryId===c.id)t.categoryId=null;(t.actions||[]).forEach(a=>{if(a.categoryId===c.id)a.categoryId=null;});});db.items.forEach(i=>{if(i.categoryId===c.id)i.categoryId=null;});if(exploreCategory===c.id)exploreCategory="";refreshV5();});};}
 function editItem(id=null,task=null,initialName="",captureCollection=null){const i=db.items.find(x=>x.id===id),sel=task?.actions?.find(x=>x.type==="select");const initialType=i?.type||(sel?.objectType!=="any"?sel?.objectType:null)||"other";openV5Modal(i?"编辑对象":"添加对象",`<label>名称（必填）<input id="itemName" value="${esc(i?.name||initialName)}" placeholder="书名、爱好、方法……"></label><label>分类<select id="itemCat">${categoryOptions(i?.categoryId||sel?.categoryId||exploreCategory||task?.categoryId||"")}</select></label><label>形式<select id="itemType">${Object.entries(OBJECT_TYPES).map(([k,n])=>`<option value="${k}" ${k===initialType?"selected":""}>${n}</option>`).join("")}</select></label><label>偏好<select id="itemPref">${prefOptions(i?.preference||"explore")}</select></label><label>是否体验过<select id="itemTried"><option value="">未知</option><option value="yes" ${i?.experienced===true||sel?.experiencedOnly?"selected":""}>已体验</option><option value="no" ${i?.experienced===false?"selected":""}>未体验</option></select></label><label>备注<textarea id="itemNote">${esc(i?.note||"")}</textarea></label><label>来源链接<input id="itemUrl" value="${esc(i?.url||"")}"></label><label class="v5-check"><input type="checkbox" id="itemCollected" ${(i?i.collected:captureCollection!==false)?"checked":""}> 加入我的收藏</label>${i?`<p class="subtle">已有 ${itemExperienceCount(i.id)} 次新体验记录</p>${i.source?`<p class="subtle">来源：${esc(i.source)}</p>`:""}${db.itemExperiences.filter(r=>r.itemId===i.id).slice(0,10).map(r=>`<div class="v5-item"><small>${formatDate(r.at)}</small>${r.note?`<p>${esc(r.note)}</p>`:""}</div>`).join("")}<button class="btn small danger" id="removeItem">删除对象</button>`:""}`,()=>{const name=$("itemName").value.trim();if(!name)return toast("请输入名称");const cat=$("itemCat").value||null;const duplicate=db.items.find(x=>x.id!==i?.id&&x.categoryId===cat&&x.name===name);if(duplicate)return toast("该分类已有同名对象");const url=$("itemUrl").value.trim();if(url&&!safeHttp(url))return toast("链接需为 http 或 https");checkpoint("保存对象");const raw={name,categoryId:cat,type:$("itemType").value,preference:$("itemPref").value,experienced:$("itemTried").value==="yes"?true:$("itemTried").value==="no"?false:null,note:$("itemNote").value.trim(),url,collected:$("itemCollected").checked,updatedAt:now()};const saved=i?Object.assign(i,raw):normalizeItem(raw);if(!i)db.items.push(saved);if(task){selectedTaskItems[task.id]=saved.id;delete taskActionQueries[task.id];}closeV5Modal();refreshV5();});if(i)$("removeItem").onclick=()=>{closeV5Modal();confirmBox("删除对象","会删除收藏对象，既有体验记录仍保留。",()=>{checkpoint("删除对象");db.items=db.items.filter(x=>x.id!==i.id);refreshV5();});};}
@@ -869,7 +899,7 @@ function initV5(){
  const saveSettings=()=>{const media=$("v5MediaBase");if(media.value&&!safeHttp(media.value)){toast("媒体地址需为 http 或 https");media.value=db.settings.mediaBaseUrl;return;}db.settings=normalizeSettings({device:$("v5Device").value,openMode:$("v5OpenMode").value,browserSearch:$("v5Browser").value,mediaBaseUrl:media.value});save();renderHome();};for(const id of ["v5Device","v5OpenMode","v5Browser","v5MediaBase"])$(id).addEventListener("change",saveSettings);
  $("importBackBtn").onclick=openImport;$("loadInitialDemoBtn").onclick=()=>{if(databaseReadError||db.tasks.length)return;try{const el=$("initial-demo-data");showImportPreviewFromObject(JSON.parse(el.textContent));if(pendingImport?.kind==="backup"){$("importModalTitle").textContent="示例任务库";$("importModalDesc").textContent="仅添加新 ID，不替换本机数据。";$("replaceImportBtn").hidden=true;$("mergeImportBtn").textContent="载入示例内容";}}catch(e){setImportError("读取失败："+e.message);}};$("copyImportPromptBtn").onclick=copyPrompt;$("previewPasteBtn").onclick=previewImport;$("importText").addEventListener("input",()=>{importReadGeneration++;$("importFile").value="";$("importFileStatus").hidden=true;pendingImport=null;$("importCommitActions").hidden=true;$("importPreview").textContent="";$("importPreview").classList.remove("import-error");});$("v5ModalCancel").onclick=closeV5Modal;$("v5ModalSave").onclick=()=>v5Save?.();
  $("cancelDeleteReason").onclick=()=>{$("deleteReasonModal").classList.remove("show");pendingDeleteIds=[];};$("confirmDeleteReason").onclick=()=>{const ids=pendingDeleteIds;pendingDeleteIds=[];$("deleteReasonModal").classList.remove("show");deleteTasks(ids,$("deleteReasonInput").value.trim());};
- document.addEventListener("click",e=>{const b=e.target.closest("[data-search-platform],[data-copy-query],[data-exp-cat],[data-edit-cat],[data-search-cat],[data-edit-item],[data-item-search],[data-collect-item],[data-experience-item],[data-task-pref],[data-add-for-task]");if(!b)return;const d=b.dataset;if(d.searchPlatform){searchContent(d.searchPlatform,$(d.queryId)?.value,false,d.queryId);return;}if(d.copyQuery!==undefined){const q=$(d.copyQuery)?.value;if(q?.trim())copyText(q);return;}if(d.expCat!==undefined){exploreCategory=d.expCat;renderExplore();return;}if(d.editCat){editCategory(d.editCat);return;}if(d.searchCat){$("exploreQuery").value=categoryName(d.searchCat);$("exploreQuery").focus();return;}if(d.editItem){editItem(d.editItem);return;}if(d.itemSearch){const i=db.items.find(x=>x.id===d.itemSearch);if(i)openV5Modal("探索 · "+i.name,searchBox("modalQuery",i.name),null);return;}if(d.collectItem){const i=db.items.find(x=>x.id===d.collectItem);if(i){checkpoint("收藏对象");i.collected=true;refreshV5();}return;}if(d.experienceItem){const i=db.items.find(x=>x.id===d.experienceItem);if(i)recordItem(i);return;}if(d.taskPref){const t=findTask(d.taskPref);if(t)editTaskPreference(t);return;}if(d.addForTask){const t=findTask(d.addForTask);if(t)editItem(null,t);}});
+ document.addEventListener("click",e=>{const b=e.target.closest("[data-search-platform],[data-copy-query],[data-copy-search-text],[data-exp-cat],[data-edit-cat],[data-search-cat],[data-edit-item],[data-item-search],[data-collect-item],[data-experience-item],[data-task-pref],[data-add-for-task]");if(!b)return;const d=b.dataset;if(d.searchPlatform){searchContent(d.searchPlatform,$(d.queryId)?.value,false,d.queryId);return;}if(d.copySearchText!==undefined){copyText(d.copySearchText);return;}if(d.copyQuery!==undefined){const q=$(d.copyQuery)?.value;if(q?.trim())copyText(q);return;}if(d.expCat!==undefined){exploreCategory=d.expCat;renderExplore();return;}if(d.editCat){editCategory(d.editCat);return;}if(d.searchCat){$("exploreQuery").value=categoryName(d.searchCat);$("exploreQuery").focus();return;}if(d.editItem){editItem(d.editItem);return;}if(d.itemSearch){const i=db.items.find(x=>x.id===d.itemSearch);if(i)openV5Modal("探索 · "+i.name,searchBox("modalQuery",i.name),null);return;}if(d.collectItem){const i=db.items.find(x=>x.id===d.collectItem);if(i){checkpoint("收藏对象");i.collected=true;refreshV5();}return;}if(d.experienceItem){const i=db.items.find(x=>x.id===d.experienceItem);if(i)recordItem(i);return;}if(d.taskPref){const t=findTask(d.taskPref);if(t)editTaskPreference(t);return;}if(d.addForTask){const t=findTask(d.addForTask);if(t)editItem(null,t);}});
  document.addEventListener("click",e=>{const b=e.target.closest("[data-task-search],[data-task-select],[data-select-task-item],[data-clear-task-item]");if(!b)return;e.preventDefault();const d=b.dataset;if(d.taskSearch){const t=findTask(d.taskSearch);if(t)openTaskSearch(t);}else if(d.taskSelect){const t=findTask(d.taskSelect);if(t)openTaskSelection(t);}else if(d.selectTaskItem){const t=findTask(d.taskForItem);if(!t)return;selectedTaskItems[t.id]=d.selectTaskItem;delete taskActionQueries[t.id];closeV5Modal();renderHome();renderLibrary();renderExplore();toast("已选择对象");}else if(d.clearTaskItem){delete selectedTaskItems[d.clearTaskItem];delete taskActionQueries[d.clearTaskItem];closeV5Modal();renderHome();renderLibrary();renderExplore();}});
  document.addEventListener("dblclick",e=>{const el=e.target.closest("[data-object-edit]");if(el){e.preventDefault();editItem(el.dataset.objectEdit);}});
  document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.matches("[data-object-edit]")){e.preventDefault();editItem(e.target.dataset.objectEdit);}});
@@ -965,6 +995,7 @@ let storagePersistFailed = false;
 let storageFailureNotified = false;
 let storageFailureReason = "";
 let databaseReadError=false;
+let seededOnLaunch=false;
 
 function storageGet(k) { try { return localStorage.getItem(k); } catch { return volatileStore[k] ?? null; } }
 function storageSet(k, v) {
@@ -1231,14 +1262,14 @@ function load() {
     // databases must never be treated as permission to overwrite personal data.
     const raw=localStorage.getItem(DB_KEY);const v=JSON.parse(raw || "null");
     if (raw!==null && (!v || typeof v!=="object" || !Array.isArray(v.tasks))) throw Error("原数据库格式无效");
-    if (raw===null) db=readInitialDemo().data;
+    if (raw===null) {db=readInitialDemo().data;seededOnLaunch=true;}
     else db=normalizeDb(v);
   } catch {databaseReadError=true;}
   try {
     const u = JSON.parse(storageGet(UNDO_KEY) || "[]");
     if (Array.isArray(u)) undoStack = u.slice(-12);
   } catch { undoStack = []; }
-  save();
+  if(databaseReadError){storagePersistFailed=true;storageFailureReason="原数据库读取失败，未覆盖";}
 }
 function checkpoint(label) { undoStack.push({ label, at: now(), db: clone(db) }); undoStack = undoStack.slice(-4); saveUndo(); renderUndo(); }
 function undo() {
@@ -1572,7 +1603,7 @@ function pruneTrail() {
 function selectNextAvailable() {
   pruneTrail();
   const pool = homePool();
-  if (!pool.length) { db.lastTaskId = null; resetTrail(null); save(); return null; }
+  if (!pool.length) { const changed=db.lastTaskId!==null;db.lastTaskId = null; resetTrail(null); if(changed)save(); return null; }
   const result = nextTask();
   const t = result.task;
   if (!t) { db.lastTaskId = null; resetTrail(null); save(); return null; }
@@ -1782,7 +1813,7 @@ function renderHome() {
   $("completeBtn").hidden=system;$("homeOpinionBtn").hidden=system;document.querySelector('.home-actions').classList.toggle('system-suggestion-actions',system);
   if(system){card.innerHTML=`<div class="task-card-body"><div class="task-title-line"><div class="task-title">${esc(t.title)}</div></div>${db.homeView==='card'?easySuggestionAction(t):''}</div>`;$("executeBtn").textContent="直接搜索";return;}
   if (!t) {
-    card.innerHTML = `<div class="empty-home"><div><strong>${availableTasks().length ? "没有符合条件的任务" : "现在没有可做任务"}</strong><div class="subtle">${allActiveTasks().length ? "可以调整条件，或到任务库找内容。" : "导入个人数据库，或粘贴外部 AI 生成的内容。"}</div><div class="empty-actions"><button class="btn primary" data-go="editor">新增任务</button><button class="btn" data-import>导入 JSON</button></div></div></div>`;
+    card.innerHTML = `<div class="empty-home"><div><strong>${databaseReadError ? "本地数据暂时无法读取" : availableTasks().length ? "没有符合条件的任务" : "现在没有可做任务"}</strong><div class="subtle">${databaseReadError ? "原数据未覆盖。重新打开或先导出备份。" : allActiveTasks().length ? "可以调整条件，或到任务库找内容。" : "导入个人数据库，或粘贴外部 AI 生成的内容。"}</div><div class="empty-actions"><button class="btn primary" data-go="editor">新增任务</button><button class="btn" data-import>导入 JSON</button></div></div></div>`;
     document.getElementById("executeBtn").textContent = "开始计时";
     document.getElementById("completeBtn").textContent = "完成";
     document.getElementById("homeOpinionBtn").title = "记录想法";
@@ -2299,7 +2330,7 @@ function renderHomeViews(pool){
    for(let i=homeListIds.length;i<12&&candidates.length;i++){let r=Math.random()*candidates.reduce((n,t)=>n+weights.get(t.id),0);let ix=candidates.findIndex(t=>(r-=weights.get(t.id))<=0);if(ix<0)ix=candidates.length-1;homeListIds.push(candidates.splice(ix,1)[0].id);}
  }
  const tasks=homeListIds.map(findHomeEntry).filter(Boolean);
- $('homeRecommendationRows').innerHTML=tasks.length?tasks.map(t=>t.systemSuggestion?easySuggestionRow(t):taskListRow(t)).join(''):'<div class="empty">没有符合当前条件的任务。可以调整条件。</div>';
+ $('homeRecommendationRows').innerHTML=tasks.length?tasks.map(t=>t.systemSuggestion?easySuggestionRow(t):taskListRow(t)).join(''):(databaseReadError?'<div class="empty">本地数据暂时无法读取，原数据未覆盖。请重新打开或先导出备份。</div>':'<div class="empty">没有符合当前条件的任务。可以调整条件。</div>');
  $('homeMoreBtn').hidden=pool.length<=12;
 }
 function switchHomeView(view){if(view==='list'&&db.activeTimer)return toast('计时结束后可以返回列表');db.homeView=view;save();renderHome();}
@@ -2374,18 +2405,25 @@ initV5();
 load();
 renderLibraryCategory();
 
+const launchBefore=JSON.stringify([db.activeTimer,db.lastTaskId,db.homeView,db.seenByContext]);
 if (db.activeTimer && !isAvailableTask(findTask(db.activeTimer.taskId))) db.activeTimer = null;
 if(db.activeTimer){db.lastTaskId=db.activeTimer.taskId;manualTaskId=db.lastTaskId;db.homeView="card";}
 else if (!homePool().some(t=>t.id===db.lastTaskId)) db.lastTaskId = homePool()[0]?.id || null;
 resetTrail(db.lastTaskId);
-if (db.lastTaskId) { markSeenInContext(db.lastTaskId); save(); }
-renderAll(); showScreen("home");
+if (db.lastTaskId) markSeenInContext(db.lastTaskId);
+if(!databaseReadError&&(seededOnLaunch||launchBefore!==JSON.stringify([db.activeTimer,db.lastTaskId,db.homeView,db.seenByContext])))save();
+// Only render the visible screen at launch; other screens render on entry.
+renderStorageStatus();showScreen("home");
 if(databaseReadError)toast("原数据库读取失败，未覆盖。请先导出原始数据。","导出",exportDb);
 
 // The visual viewport is used on older Safari when dvh is not supported.
 function syncLegacyViewport(){if(!window.CSS?.supports?.("height","100dvh"))document.documentElement.style.setProperty("--legacy-viewport",`${window.innerHeight}px`);}
 syncLegacyViewport();window.addEventListener("resize",syncLegacyViewport,{passive:true});window.addEventListener("orientationchange",syncLegacyViewport,{passive:true});
-const APP_BUILD_LABEL = "5.9.1";
+function resumeCurrentScreen(){swipeX=swipeY=null;rowSwipeStart=rowSwipeSuppress=tapStart=lastTap=null;syncLegacyViewport();updateHomeTimer();}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeCurrentScreen();});
+window.addEventListener('pageshow',resumeCurrentScreen);
+
+const APP_BUILD_LABEL = "5.9.2";
 document.getElementById("appVersion").textContent=APP_BUILD_LABEL;
 function setAppUpdateStatus(text, summary = "已就绪") {
  const status=document.getElementById("appUpdateStatus"), summaryEl=document.getElementById("appUpdateSummary");

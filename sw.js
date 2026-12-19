@@ -1,61 +1,93 @@
-/* Stable offline worker. The published app shell changes only by explicit refresh,
-   after first installation. A new release is staged in a separate cache. */
+/* Manual updates, self-contained verified shell, and recovery of damaged caches.
+   Personal data lives in localStorage, never in this worker. */
 const BASE = new URL('./', self.location.href);
 const url = path => new URL(path, BASE).href;
 const PREFIX = 'today-what-shell-manual-' + encodeURIComponent(BASE.pathname) + '-';
 const META = PREFIX + 'meta';
 const POINTER = url('./__offline_pointer__');
-const PATHS = ['./','./index.html','./css/app.css','./js/app.js','./js/v5.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/maskable-512.png','./icons/apple-touch-icon.png'];
+const OPTIONAL = ['./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/maskable-512.png','./icons/apple-touch-icon.png'];
+const LEGACY_PATHS = ['./','./index.html','./css/app.css','./js/app.js','./js/v5.js',...OPTIONAL];
 const RELEASE = url('./release.json');
 const INDEX = url('./index.html');
 async function readPointer(){try{const c=await caches.open(META),r=await c.match(POINTER);return r?await r.json():null;}catch{return null;}}
 async function writePointer(p){const c=await caches.open(META);await c.put(POINTER,new Response(JSON.stringify(p),{headers:{'Content-Type':'application/json'}}));}
 async function sha256(response){const buf=await response.clone().arrayBuffer();return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),b=>b.toString(16).padStart(2,'0')).join('');}
-async function validShell(p){try{if(!p?.cache||!(await caches.has(p.cache)))return false;const c=await caches.open(p.cache);if(!(await Promise.all(PATHS.map(x=>c.match(url(x))))).every(Boolean))return false;const release=await c.match(RELEASE);if(!release)return true;const data=await release.json();if(data.version!==p.version&&p.version!=='legacy')return false;return !data.indexSha256||await sha256(await c.match(INDEX))===data.indexSha256;}catch{return false;}}
-async function network(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('下载失败：'+new URL(url).pathname+' ('+r.status+')');return r;}
-async function getRelease(){const r=await network(RELEASE);const v=await r.clone().json();if(typeof v.version!=='string'||!v.version.trim())throw Error('版本文件无效');return {response:r,version:v.version,indexSha256:v.indexSha256||""};}
-async function stageShell(release, previous){
- const name=PREFIX+'release-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+async function cachedShell(p){
  try{
+  if(!p?.cache||!(await caches.has(p.cache)))return null;
+  const c=await caches.open(p.cache),index=await c.match(INDEX),r=await c.match(RELEASE);
+  if(!index||!index.ok)return null;
+  const release=r?await r.json():null;
+  if(release&&release.version!==p.version&&p.version!=='legacy')return null;
+  if(release?.indexSha256)return await sha256(index)===release.indexSha256?index:null;
+  // Older releases used separate executable JS/CSS. Preserve their stricter contract.
+  if(p.version==='legacy'||release)return (await Promise.all(LEGACY_PATHS.map(x=>c.match(url(x))))).every(Boolean)?index:null;
+  return null;
+ }catch{return null;}
+}
+async function validShell(p){return !!(await cachedShell(p));}
+async function network(address,ms=8000){
+ const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),ms);
+ try{const r=await fetch(address,{cache:'no-store',signal:controller.signal});if(!r.ok)throw Error('\u4e0b\u8f7d\u5931\u8d25 ('+r.status+')');await r.clone().arrayBuffer();return r;}finally{clearTimeout(timer);}
+}
+async function getRelease(){const r=await network(RELEASE);const v=await r.clone().json();if(typeof v.version!=='string'||!v.version.trim())throw Error('\u7248\u672c\u6587\u4ef6\u65e0\u6548');return {response:r,version:v.version,indexSha256:v.indexSha256||''};}
+async function stageShell(release,previous){
+ const name=PREFIX+'release-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+ let verifiedIndex=null;
+ try{
+  const index=await network(INDEX);
+  if(release.indexSha256&&await sha256(index)!==release.indexSha256)throw Error('\u53d1\u5e03\u6587\u4ef6\u7248\u672c\u4e0d\u4e00\u81f4');
+  // Current HTML includes all executable code, styles and initial data. Legacy shells still need their dependencies.
+  const paths=release.indexSha256?[]:LEGACY_PATHS.filter(x=>x!=='./'&&x!=='./index.html');
+  const files=await Promise.all(paths.map(async path=>[url(path),await network(url(path))]));
+  const after=await getRelease();if(after.version!==release.version||after.indexSha256!==release.indexSha256)throw Error('\u53d1\u5e03\u6b63\u5728\u8fdb\u884c\uff0c\u8bf7\u7a0d\u540e\u91cd\u8bd5');
+  if(release.indexSha256)verifiedIndex=index.clone();
   const c=await caches.open(name);
-  // The release is one self-contained index. Store identical bytes for root and index.
-  const index=await network(INDEX);if(release.indexSha256&&await sha256(index)!==release.indexSha256)throw Error('发布文件版本不一致，请稍后重试');
-  const files=await Promise.all(PATHS.filter(path=>path!=='./'&&path!=='./index.html').map(async path=>[url(path),await network(url(path))]));
-  files.push([INDEX,index],[url('./'),index.clone()]);
-  // The release manifest is published last. Reject a deployment changing mid-download.
-  const after=await getRelease();if(after.version!==release.version||after.indexSha256!==release.indexSha256)throw Error('发布正在进行，请稍后重试');
-  await Promise.all([...files,[RELEASE,release.response]].map(([u,r])=>c.put(u,r)));
-  const next={cache:name,version:release.version};if(!await validShell(next))throw Error('缓存不完整');
-  await writePointer(next); // commit point; old generation remains intact until here
+  await Promise.all([...files,[INDEX,index],[url('./'),index.clone()],[RELEASE,release.response]].map(([u,r])=>c.put(u,r)));
+  const next={cache:name,version:release.version};if(!await validShell(next))throw Error('\u5e94\u7528\u7f13\u5b58\u4e0d\u5b8c\u6574');
+  await writePointer(next);
+  // Optional assets cannot prevent the app from opening. Cache them opportunistically.
+  if(release.indexSha256)await Promise.allSettled(OPTIONAL.map(async path=>c.put(url(path),await network(url(path),3000))));
   if(previous?.cache?.startsWith(PREFIX+'release-')&&previous.cache!==name)await caches.delete(previous.cache).catch(()=>{});
   return next;
- }catch(e){await caches.delete(name).catch(()=>{});throw e;}
+ }catch(e){await caches.delete(name).catch(()=>{});if(verifiedIndex)e.verifiedIndex=verifiedIndex;throw e;}
 }
 let operation=null;
 function serial(fn){if(!operation)operation=Promise.resolve().then(fn).finally(()=>{operation=null;});return operation;}
 async function initialize(){const p=await readPointer();if(await validShell(p))return p;
- // Upgrade from V5.0 without replacing a usable existing shell on a browser's automatic worker check.
  const legacy={cache:'today-what-shell-v5.0-offline-1',version:'legacy'};
  if(await validShell(legacy)){await writePointer(legacy);return legacy;}
  return stageShell(await getRelease(),p);
 }
-self.addEventListener('install',e=>e.waitUntil(serial(initialize).then(()=>self.skipWaiting())));
+// A failed first cache attempt must not permanently strand a newly installed worker.
+self.addEventListener('install',e=>e.waitUntil(serial(initialize).catch(()=>null).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('message',e=>{
  const type=e.data?.type;if(!['SHELL_STATUS','REFRESH_APP_SHELL'].includes(type))return;
  e.waitUntil((async()=>{try{
   if(type==='SHELL_STATUS'){const p=await readPointer();e.ports?.[0]?.postMessage({ok:true,ready:await validShell(p),version:p?.version||''});return;}
-  const result=await serial(async()=>{const p=await readPointer(),release=await getRelease();if(p?.version===release.version&&await validShell(p))return {version:p.version,changed:false};const next=await stageShell(release,p);return {version:next.version,changed:true};});
-  e.ports?.[0]?.postMessage({ok:true,...result});
- }catch(error){e.ports?.[0]?.postMessage({ok:false,error:error?.message||'更新失败'});}})());
+  const before=await readPointer();
+  const result=await serial(async()=>{const p=await readPointer(),release=await getRelease();if(p?.version===release.version&&await validShell(p))return p;return stageShell(release,p);});
+  // The page reloads only if its build differs or the cache was repaired.
+  e.ports?.[0]?.postMessage({ok:true,version:result.version,changed:result.cache!==before?.cache});
+ }catch(error){e.ports?.[0]?.postMessage({ok:false,error:error?.message||'\u66f4\u65b0\u5931\u8d25'});}})());
 });
+function offlinePage(){return new Response(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>今天干点啥</title><style>body{font:16px system-ui,sans-serif;background:#faf8f3;color:#39372f;margin:0;padding:15vh 8vw;line-height:1.7}h1{font-size:24px}a{color:inherit}</style><h1>暂时无法打开</h1><p>离线应用文件不完整。联网后重试即可，不需要清除个人数据。</p><a href="${url('./?repair=1')}">重新打开</a></html>`,{status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});}
+async function navigate(repair){
+ const p=await readPointer(),hit=await cachedShell(p);
+ if(hit&&!repair)return hit;
+ try{
+  const next=await serial(async()=>{const current=await readPointer();if(!repair&&await validShell(current))return current;return stageShell(await getRelease(),current);});
+  const recovered=await cachedShell(next);if(recovered)return recovered;
+ }catch(e){if(hit)return hit;if(e?.verifiedIndex)return e.verifiedIndex;}
+ return hit||offlinePage();
+}
 self.addEventListener('fetch',e=>{
  const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);if(u.origin!==BASE.origin||!u.pathname.startsWith(BASE.pathname))return;
- const target=r.mode==='navigate'?INDEX:r.url;
- if(r.mode==='navigate'&&u.searchParams.get('repair')==='1'){
-  e.respondWith((async()=>{try{const p=await serial(async()=>stageShell(await getRelease(),await readPointer()));const c=await caches.open(p.cache);return await c.match(INDEX);}catch(err){const p=await readPointer();const c=p?.cache?await caches.open(p.cache):null;const hit=c?await c.match(INDEX):null;if(hit)return hit;return fetch(r);}})());return;
+ // Never replace media, data files or other same-origin pages with the app shell.
+ if(r.mode==='navigate'&&(u.pathname===BASE.pathname||u.pathname===new URL(INDEX).pathname)){
+  e.respondWith(navigate(u.searchParams.get('repair')==='1'));return;
  }
- // Only app shell files are offline-cached; remote media and searches remain on demand.
- if(r.mode!=='navigate'&&!PATHS.map(url).includes(target)&&target!==RELEASE)return;
- e.respondWith((async()=>{const p=await readPointer();if(p?.cache&&await caches.has(p.cache)){const hit=await (await caches.open(p.cache)).match(target);if(hit)return hit;}return fetch(r);})());
+ if(!LEGACY_PATHS.map(url).includes(r.url)&&r.url!==RELEASE)return;
+ e.respondWith((async()=>{try{const p=await readPointer();if(p?.cache&&await caches.has(p.cache)){const hit=await (await caches.open(p.cache)).match(r.url);if(hit)return hit;}}catch{}return fetch(r);})());
 });

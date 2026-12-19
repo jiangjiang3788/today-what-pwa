@@ -52,6 +52,7 @@ let storagePersistFailed = false;
 let storageFailureNotified = false;
 let storageFailureReason = "";
 let databaseReadError=false;
+let seededOnLaunch=false;
 
 function storageGet(k) { try { return localStorage.getItem(k); } catch { return volatileStore[k] ?? null; } }
 function storageSet(k, v) {
@@ -318,14 +319,14 @@ function load() {
     // databases must never be treated as permission to overwrite personal data.
     const raw=localStorage.getItem(DB_KEY);const v=JSON.parse(raw || "null");
     if (raw!==null && (!v || typeof v!=="object" || !Array.isArray(v.tasks))) throw Error("原数据库格式无效");
-    if (raw===null) db=readInitialDemo().data;
+    if (raw===null) {db=readInitialDemo().data;seededOnLaunch=true;}
     else db=normalizeDb(v);
   } catch {databaseReadError=true;}
   try {
     const u = JSON.parse(storageGet(UNDO_KEY) || "[]");
     if (Array.isArray(u)) undoStack = u.slice(-12);
   } catch { undoStack = []; }
-  save();
+  if(databaseReadError){storagePersistFailed=true;storageFailureReason="原数据库读取失败，未覆盖";}
 }
 function checkpoint(label) { undoStack.push({ label, at: now(), db: clone(db) }); undoStack = undoStack.slice(-4); saveUndo(); renderUndo(); }
 function undo() {
@@ -659,7 +660,7 @@ function pruneTrail() {
 function selectNextAvailable() {
   pruneTrail();
   const pool = homePool();
-  if (!pool.length) { db.lastTaskId = null; resetTrail(null); save(); return null; }
+  if (!pool.length) { const changed=db.lastTaskId!==null;db.lastTaskId = null; resetTrail(null); if(changed)save(); return null; }
   const result = nextTask();
   const t = result.task;
   if (!t) { db.lastTaskId = null; resetTrail(null); save(); return null; }
@@ -869,7 +870,7 @@ function renderHome() {
   $("completeBtn").hidden=system;$("homeOpinionBtn").hidden=system;document.querySelector('.home-actions').classList.toggle('system-suggestion-actions',system);
   if(system){card.innerHTML=`<div class="task-card-body"><div class="task-title-line"><div class="task-title">${esc(t.title)}</div></div>${db.homeView==='card'?easySuggestionAction(t):''}</div>`;$("executeBtn").textContent="直接搜索";return;}
   if (!t) {
-    card.innerHTML = `<div class="empty-home"><div><strong>${availableTasks().length ? "没有符合条件的任务" : "现在没有可做任务"}</strong><div class="subtle">${allActiveTasks().length ? "可以调整条件，或到任务库找内容。" : "导入个人数据库，或粘贴外部 AI 生成的内容。"}</div><div class="empty-actions"><button class="btn primary" data-go="editor">新增任务</button><button class="btn" data-import>导入 JSON</button></div></div></div>`;
+    card.innerHTML = `<div class="empty-home"><div><strong>${databaseReadError ? "本地数据暂时无法读取" : availableTasks().length ? "没有符合条件的任务" : "现在没有可做任务"}</strong><div class="subtle">${databaseReadError ? "原数据未覆盖。重新打开或先导出备份。" : allActiveTasks().length ? "可以调整条件，或到任务库找内容。" : "导入个人数据库，或粘贴外部 AI 生成的内容。"}</div><div class="empty-actions"><button class="btn primary" data-go="editor">新增任务</button><button class="btn" data-import>导入 JSON</button></div></div></div>`;
     document.getElementById("executeBtn").textContent = "开始计时";
     document.getElementById("completeBtn").textContent = "完成";
     document.getElementById("homeOpinionBtn").title = "记录想法";
@@ -1386,7 +1387,7 @@ function renderHomeViews(pool){
    for(let i=homeListIds.length;i<12&&candidates.length;i++){let r=Math.random()*candidates.reduce((n,t)=>n+weights.get(t.id),0);let ix=candidates.findIndex(t=>(r-=weights.get(t.id))<=0);if(ix<0)ix=candidates.length-1;homeListIds.push(candidates.splice(ix,1)[0].id);}
  }
  const tasks=homeListIds.map(findHomeEntry).filter(Boolean);
- $('homeRecommendationRows').innerHTML=tasks.length?tasks.map(t=>t.systemSuggestion?easySuggestionRow(t):taskListRow(t)).join(''):'<div class="empty">没有符合当前条件的任务。可以调整条件。</div>';
+ $('homeRecommendationRows').innerHTML=tasks.length?tasks.map(t=>t.systemSuggestion?easySuggestionRow(t):taskListRow(t)).join(''):(databaseReadError?'<div class="empty">本地数据暂时无法读取，原数据未覆盖。请重新打开或先导出备份。</div>':'<div class="empty">没有符合当前条件的任务。可以调整条件。</div>');
  $('homeMoreBtn').hidden=pool.length<=12;
 }
 function switchHomeView(view){if(view==='list'&&db.activeTimer)return toast('计时结束后可以返回列表');db.homeView=view;save();renderHome();}
@@ -1461,18 +1462,25 @@ initV5();
 load();
 renderLibraryCategory();
 
+const launchBefore=JSON.stringify([db.activeTimer,db.lastTaskId,db.homeView,db.seenByContext]);
 if (db.activeTimer && !isAvailableTask(findTask(db.activeTimer.taskId))) db.activeTimer = null;
 if(db.activeTimer){db.lastTaskId=db.activeTimer.taskId;manualTaskId=db.lastTaskId;db.homeView="card";}
 else if (!homePool().some(t=>t.id===db.lastTaskId)) db.lastTaskId = homePool()[0]?.id || null;
 resetTrail(db.lastTaskId);
-if (db.lastTaskId) { markSeenInContext(db.lastTaskId); save(); }
-renderAll(); showScreen("home");
+if (db.lastTaskId) markSeenInContext(db.lastTaskId);
+if(!databaseReadError&&(seededOnLaunch||launchBefore!==JSON.stringify([db.activeTimer,db.lastTaskId,db.homeView,db.seenByContext])))save();
+// Only render the visible screen at launch; other screens render on entry.
+renderStorageStatus();showScreen("home");
 if(databaseReadError)toast("原数据库读取失败，未覆盖。请先导出原始数据。","导出",exportDb);
 
 // The visual viewport is used on older Safari when dvh is not supported.
 function syncLegacyViewport(){if(!window.CSS?.supports?.("height","100dvh"))document.documentElement.style.setProperty("--legacy-viewport",`${window.innerHeight}px`);}
 syncLegacyViewport();window.addEventListener("resize",syncLegacyViewport,{passive:true});window.addEventListener("orientationchange",syncLegacyViewport,{passive:true});
-const APP_BUILD_LABEL = "5.9.1";
+function resumeCurrentScreen(){swipeX=swipeY=null;rowSwipeStart=rowSwipeSuppress=tapStart=lastTap=null;syncLegacyViewport();updateHomeTimer();}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeCurrentScreen();});
+window.addEventListener('pageshow',resumeCurrentScreen);
+
+const APP_BUILD_LABEL = "5.9.2";
 document.getElementById("appVersion").textContent=APP_BUILD_LABEL;
 function setAppUpdateStatus(text, summary = "已就绪") {
  const status=document.getElementById("appUpdateStatus"), summaryEl=document.getElementById("appUpdateSummary");
