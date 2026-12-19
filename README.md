@@ -1,3 +1,7 @@
+# V5.9.6 更新说明
+
+本版优先阅读 [README_FIRST.md](README_FIRST.md)。以下为历史版本项目文档。
+
 # V5.9.5
 
 部署和验收请先阅读 [README_FIRST.md](README_FIRST.md)。

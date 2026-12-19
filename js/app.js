@@ -1209,7 +1209,7 @@ function showMePage(name = "") {
 }
 function showScreen(name) {
   closeRowSwipes();
-  currentScreen = name;window.todayWhatObserve?.();
+  currentScreen = name;window.todayWhatObserve?.();window.todayWhatSyncScreen?.();
   if(name === "me") showMePage();
   document.querySelectorAll(".screen").forEach(x => x.classList.toggle("active", x.dataset.screen === name));
   document.querySelectorAll("[data-nav]").forEach(x => x.classList.toggle("active", x.dataset.nav === (name==="explore"?"library":name)));
@@ -1487,18 +1487,18 @@ function resumeCurrentScreen(){swipeX=swipeY=null;rowSwipeStart=rowSwipeSuppress
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeCurrentScreen();});
 window.addEventListener('pageshow',resumeCurrentScreen);
 
-const APP_BUILD_LABEL = "5.9.5";
+const APP_BUILD_LABEL = "5.9.6";
 document.getElementById("appVersion").textContent=APP_BUILD_LABEL;
 function setAppUpdateStatus(text, summary = "已就绪") {
  const status=document.getElementById("appUpdateStatus"), summaryEl=document.getElementById("appUpdateSummary");
  if(status){status.textContent=text;status.hidden=!text;}if(summaryEl)summaryEl.textContent=summary;
 }
-function offlineSupported(){return window.isSecureContext && "serviceWorker" in navigator;}
+function offlineSupported(){return /^https?:$/.test(location.protocol) && window.isSecureContext && "serviceWorker" in navigator;}
 async function getAppServiceWorkerRegistration(createIfMissing=false){if(!offlineSupported())return null;let r=await navigator.serviceWorker.getRegistration();if(!r&&createIfMissing)r=await navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"});return r;}
 function sendServiceWorkerMessage(worker,message,timeoutMs=20000){return new Promise((resolve,reject)=>{if(!worker)return reject(Error("离线服务尚未就绪"));const channel=new MessageChannel();const timer=setTimeout(()=>{channel.port1.close();reject(Error("操作超时"));},timeoutMs);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();if(e.data?.ok)resolve(e.data);else reject(Error(e.data?.error||"操作失败"));};worker.postMessage(message,[channel.port2]);});}
 async function readyWorker(registration){if(!registration)throw Error("不支持离线应用");const ready=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error("离线初始化超时")),16000))]);return ready.active||registration.active;}
 async function inspectOffline(){const r=await getAppServiceWorkerRegistration(false);if(!r)return false;const worker=await readyWorker(r);const result=await sendServiceWorkerMessage(worker,{type:"SHELL_STATUS"},2500);$("cachedAppVersion").textContent=result.version||"待确认";return result.ready;}
-async function checkAppUpdate(){const btn=document.getElementById("checkAppUpdateBtn");btn.disabled=true;const previous=document.getElementById("appUpdateSummary").textContent;setAppUpdateStatus("检查中",previous);try{const r=await getAppServiceWorkerRegistration(true);if(!r)throw Error("请通过 HTTPS 打开应用");await r.update().catch(()=>{});const worker=await readyWorker(r);const result=await sendServiceWorkerMessage(worker,{type:"REFRESH_APP_SHELL"},45000);$("cachedAppVersion").textContent=result.version||"待确认";setAppUpdateStatus(result.changed===false?"已是最新版":"已更新","已就绪");if(result.changed!==false||result.version!==APP_BUILD_LABEL){toast("更新完成");setTimeout(()=>location.reload(),250);}else toast("已是最新版");}catch(e){setAppUpdateStatus("更新失败",previous);toast("更新未完成："+(e.message||"请检查网络"));}finally{btn.disabled=false;}}
+async function checkAppUpdate(){if(!offlineSupported())return toast("请在正式网站中检查更新");const btn=document.getElementById("checkAppUpdateBtn");btn.disabled=true;const previous=document.getElementById("appUpdateSummary").textContent;setAppUpdateStatus("检查中",previous);try{const r=await getAppServiceWorkerRegistration(true);if(!r)throw Error("请通过 HTTPS 打开应用");await r.update().catch(()=>{});const worker=await readyWorker(r);const result=await sendServiceWorkerMessage(worker,{type:"REFRESH_APP_SHELL"},45000);$("cachedAppVersion").textContent=result.version||"待确认";setAppUpdateStatus(result.changed===false?"已是最新版":"已更新","已就绪");if(result.changed!==false||result.version!==APP_BUILD_LABEL){toast("更新完成");setTimeout(()=>location.reload(),250);}else toast("已是最新版");}catch(e){setAppUpdateStatus("更新失败",previous);toast("更新未完成："+(e.message||"请检查网络"));}finally{btn.disabled=false;}}
 async function initOfflineApp(){
  if(!offlineSupported()){setAppUpdateStatus("","未启用 · HTTPS");return;}
  try{let r=await getAppServiceWorkerRegistration(false);if(!r){setAppUpdateStatus("","首次缓存中");r=await getAppServiceWorkerRegistration(true);}const worker=await readyWorker(r);const result=await sendServiceWorkerMessage(worker,{type:"SHELL_STATUS"},3500);$("cachedAppVersion").textContent=result.version||"待确认";setAppUpdateStatus("",result.ready?(result.version===APP_BUILD_LABEL?"已就绪":"版本不同 · 检查更新"):"需联网缓存");}catch(e){setAppUpdateStatus("","待确认");}
@@ -1507,3 +1507,10 @@ async function initOfflineApp(){
 document.getElementById("persistStorageBtn").onclick=async()=>{try{const ok=await navigator.storage.persist();if(ok)document.getElementById("persistStorageBtn").hidden=true;toast(ok?"已获得持久存储权限":"浏览器未授予权限，请保留备份");}catch{toast("当前浏览器不支持存储保护");}};
 navigator.serviceWorker?.addEventListener("controllerchange",()=>{inspectOffline().then(ok=>{if(ok)setAppUpdateStatus("","已就绪");}).catch(()=>{});});
 if(document.readyState==="complete")initOfflineApp();else window.addEventListener("load",initOfflineApp,{once:true});
+
+// Settings affordances: navigation, disclosure and actions have different semantics.
+function settingsAction(el,icon,danger=false){if(!el)return;el.classList.add('action-row');if(danger)el.classList.add('danger');let mark=el.querySelector('.setting-chevron,.action-icon');if(!mark){mark=document.createElement('span');el.append(mark);}mark.className='action-icon';mark.setAttribute('aria-hidden','true');mark.textContent=icon;}
+for(const [id,icon,danger] of [['copyImportPromptBtn','⧉'],['exportDbBtn','↓'],['undoBtn','↶'],['checkAppUpdateBtn','↻'],['persistStorageBtn','✓'],['clearDbBtn','×',true],['clearHistoryBtn','×',true],['clearTaskSignalsBtn','×',true],['clearDeletionLogBtn','×',true],['syncNow','↻'],['cloudUpload','↑'],['cloudRefresh','↻'],['cloudDisconnect','×',true],['cloudDownload','↓'],['cloudRestore','↶',true],['cloudPreviewClose','×'],['cloudSafetyExport','↓'],['syncProtection','↓'],['syncProtectionRemote','↓'],['syncPrevious','↓'],['cloudMore','↓']])settingsAction($(id),icon,danger);
+settingsAction($('cloudConnectForm').querySelector('button'),'→');
+for(const el of document.querySelectorAll('[data-screen="me"] details>summary')){el.classList.add('disclosure-row');const mark=el.querySelector('.setting-chevron');if(mark)mark.textContent='⌄';}
+const syncHistoryControl=$('syncHistoryBtn');syncHistoryControl.classList.add('disclosure-row');syncHistoryControl.querySelector('.setting-chevron').textContent='⌄';

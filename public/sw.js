@@ -21,7 +21,8 @@ function navigationSafe(response){
 }
 async function readPointer(){try{const c=await caches.open(META),r=await c.match(POINTER);return r?await r.json():null;}catch{return null;}}
 async function writePointer(p){const c=await caches.open(META);await c.put(POINTER,new Response(JSON.stringify(p),{headers:{'Content-Type':'application/json'}}));}
-async function sha256(response){const buf=await response.clone().arrayBuffer();return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),b=>b.toString(16).padStart(2,'0')).join('');}
+async function sha256Bytes(buf){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),b=>b.toString(16).padStart(2,'0')).join('');}
+function fromBytes(bytes,response){const headers=new Headers(response.headers);for(const name of ['content-encoding','content-length','transfer-encoding'])headers.delete(name);return new Response(bytes.slice(0),{status:response.status,statusText:response.statusText,headers});}
 async function cachedShell(p){
  try{
   if(!p?.cache||!(await caches.has(p.cache)))return null;
@@ -29,7 +30,7 @@ async function cachedShell(p){
   if(!index||!index.ok)return null;
   const release=r?await r.json():null;
   if(release&&release.version!==p.version&&p.version!=='legacy')return null;
-  if(release?.indexSha256)return await sha256(index)===release.indexSha256?index:null;
+  if(release?.indexSha256){const bytes=await index.arrayBuffer();return await sha256Bytes(bytes)===release.indexSha256?fromBytes(bytes,index):null;}
   // Older releases used separate executable JS/CSS. Preserve their stricter contract.
   if(p.version==='legacy'||release)return (await Promise.all(LEGACY_PATHS.map(x=>c.match(url(x))))).every(Boolean)?index:null;
   return null;
@@ -38,22 +39,22 @@ async function cachedShell(p){
 async function validShell(p){return !!(await cachedShell(p));}
 async function network(address,ms=8000){
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),ms);
- try{const r=await fetch(address,{cache:'no-store',signal:controller.signal});if(!r.ok)throw Error('\u4e0b\u8f7d\u5931\u8d25 ('+r.status+')');await r.clone().arrayBuffer();return r;}finally{clearTimeout(timer);}
+ try{const r=await fetch(address,{cache:'no-store',signal:controller.signal});if(!r.ok)throw Error('\u4e0b\u8f7d\u5931\u8d25 ('+r.status+')');const bytes=await r.arrayBuffer();return fromBytes(bytes,r);}finally{clearTimeout(timer);}
 }
-async function getRelease(){const r=await network(RELEASE);const v=await r.clone().json();if(typeof v.version!=='string'||!v.version.trim())throw Error('\u7248\u672c\u6587\u4ef6\u65e0\u6548');return {response:r,version:v.version,indexSha256:v.indexSha256||''};}
+async function getRelease(){const r=await network(RELEASE);const v=await r.json();if(typeof v.version!=='string'||!v.version.trim())throw Error('\u7248\u672c\u6587\u4ef6\u65e0\u6548');return {response:new Response(JSON.stringify(v),{headers:r.headers}),version:v.version,indexSha256:v.indexSha256||''};}
 async function stageShell(release,previous){
  const name=PREFIX+'release-'+Date.now()+'-'+Math.random().toString(36).slice(2);
  let verifiedIndex=null;
  try{
-  const index=navigationSafe(await network(ROOT));
-  if(release.indexSha256&&await sha256(index)!==release.indexSha256)throw Error('\u53d1\u5e03\u6587\u4ef6\u7248\u672c\u4e0d\u4e00\u81f4');
+  const index=await network(ROOT),indexBytes=await index.arrayBuffer();
+  if(release.indexSha256&&await sha256Bytes(indexBytes)!==release.indexSha256)throw Error('\u53d1\u5e03\u6587\u4ef6\u7248\u672c\u4e0d\u4e00\u81f4');
   // Current HTML includes all executable code, styles and initial data. Legacy shells still need their dependencies.
   const paths=release.indexSha256?[]:LEGACY_PATHS.filter(x=>x!=='./'&&x!=='./index.html');
   const files=await Promise.all(paths.map(async path=>[url(path),await network(url(path))]));
   const after=await getRelease();if(after.version!==release.version||after.indexSha256!==release.indexSha256)throw Error('\u53d1\u5e03\u6b63\u5728\u8fdb\u884c\uff0c\u8bf7\u7a0d\u540e\u91cd\u8bd5');
-  if(release.indexSha256)verifiedIndex=index.clone();
+  if(release.indexSha256)verifiedIndex=fromBytes(indexBytes,index);
   const c=await caches.open(name);
-  await Promise.all([...files,[INDEX,index],[url('./'),index.clone()],[RELEASE,release.response]].map(([u,r])=>c.put(u,r)));
+  await Promise.all([...files,[INDEX,fromBytes(indexBytes,index)],[url('./'),fromBytes(indexBytes,index)],[RELEASE,release.response]].map(([u,r])=>c.put(u,r)));
   const next={cache:name,version:release.version};if(!await validShell(next))throw Error('\u5e94\u7528\u7f13\u5b58\u4e0d\u5b8c\u6574');
   await writePointer(next);
   // Optional assets cannot prevent the app from opening. Cache them opportunistically.
