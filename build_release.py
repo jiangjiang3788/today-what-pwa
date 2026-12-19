@@ -1,7 +1,7 @@
 from pathlib import Path
 import hashlib,json
 ROOT=Path(__file__).resolve().parent
-VERSION='5.9.6'
+VERSION='5.9.8'
 s=(ROOT/'src/index.template.html').read_text()
 css=(ROOT/'css/app.css').read_text()
 s=s.replace('<link href="./css/app.css" rel="stylesheet"/>','<style id="release-css">\n'+css+'\n</style>')

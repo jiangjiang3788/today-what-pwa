@@ -940,14 +940,14 @@ function libraryVisible(ignoreCategory=false) {
   if (query) tasks = tasks.filter(t => [categoryName(t.categoryId), t.title, t.originalTitle, t.content, t.note, t.question, t.kind, ...t.values, prefLabel(t.preference), ...(t.actions||[]).flatMap(a=>[a.topic||"",a.intent||""]), groupName(t.groupId), sourceName(t.sourceTaskId), ...t.tags, ...t.screen, ...t.place, ...t.people].join(" ").toLowerCase().includes(query));
   return tasks.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
 }
-function taskListRow(t, library = false) {
+function taskListRow(t, library = false, allowDelete = library) {
   const deleted=!!t.deletedAt, done=t.mode==="once" && !!t.completedAt;
   const img=safeImage(t.image)||mediaUrl(t.image);
   const content=(img?`<div class="task-visual compact"><img src="${esc(img)}" alt="" loading="lazy"></div>`:"")+resourceHtml({...t,resources:t.resources.filter(r=>r.type!=="text")},true)+(t.sourceUrl?`<div class="resource-links"><a href="${esc(t.sourceUrl)}" target="_blank" rel="noopener">原始内容</a></div>`:"");
   const search=iconButton("search","搜索任务相关内容","data-task-search",t.id);
   const actions=deleted ? iconButton("restore","恢复任务","data-restore",t.id)+iconButton("trash","彻底删除","data-purge",t.id) : done ? iconButton("restore","重新打开","data-reopen",t.id)+search : iconButton("play","做这个","data-start",t.id)+search;
   const select=library?`<label class="select-wrap"><input type="checkbox" data-select-id="${esc(t.id)}" aria-label="选择 ${esc(t.title)}" ${selectedIds.has(t.id)?"checked":""}></label>`:"";
-  const more=deleted?"":(done?"":iconButton("complete",t.mode==="once"?"完成任务":"记一次完成","data-complete",t.id)+iconButton("opinion","记想法","data-opinion",t.id))+(t.actions.some(x=>x.type==="select")?iconButton("experience","选择体验对象","data-task-select",t.id):"")+(content?iconButton("link","查看资料","data-row-resources",t.id):"")+iconButton("edit","编辑任务","data-row-edit",t.id);
+  const more=deleted?"":(done?"":iconButton("complete",t.mode==="once"?"完成任务":"记一次完成","data-complete",t.id)+iconButton("opinion","记想法","data-opinion",t.id))+(t.actions.some(x=>x.type==="select")?iconButton("experience","选择体验对象","data-task-select",t.id):"")+(content?iconButton("link","查看资料","data-row-resources",t.id):"")+iconButton("edit","编辑任务","data-row-edit",t.id)+(allowDelete?iconButton("trash","删除任务","data-delete",t.id):"");
   const title=`<div class="task-summary-main"><div class="task-row-title" tabindex="0" data-task-edit="${esc(t.id)}" title="${esc(t.title)}" aria-label="${esc(t.title)}，双击编辑；左滑或右键查看更多操作" aria-haspopup="true" aria-keyshortcuts="Shift+F10">${done?"✓ ":""}${esc(t.title)}</div></div>`;
   const cls=`task-item ${deleted?"deleted":""} ${done?"done":""}`;
   return `<div class="${cls}" data-task-id="${esc(t.id)}"><div class="task-swipe${more?" has-swipe":""}" style="--tray-width:${(more.match(/<button /g)||[]).length*44}px">${more?`<div class="task-swipe-actions" aria-hidden="true">${more}</div>`:""}<div class="task-row task-row-face">${select}${title}<div class="inline-tools task-row-tools">${actions}</div></div></div>${content?`<div class="task-detail" hidden>${content}</div>`:""}</div>`;
@@ -1405,9 +1405,26 @@ function syncUnifiedLibrary(name){
  if(name==='explore'&&manageMode){manageMode=false;selectedIds.clear();updateBulk();}
 }
 let quickType='task',quickCollect=false;
-function syncQuickType(){const object=quickType==='object';$('quickHeading').textContent=object?'记对象':'随手记';$('quickTypeToggle').textContent=object?'记任务':'记对象';$('quickTitle').placeholder=object?'想记下什么？':'想做什么？';$('quickTitle').setAttribute('aria-label',object?'对象名称':'任务内容');}
-function openQuickCapture(){if(databaseReadError)return toast('原数据库读取失败，请先备份恢复');quickCollect=currentScreen==='explore'&&$('exploreMode').value==='mine';quickType=quickCollect?'object':'task';syncQuickType();$('quickTitle').value='';$('quickCaptureModal').classList.add('show');$('quickTitle').focus();}
-function closeQuickCapture(){$('quickCaptureModal').classList.remove('show');}
+function quickLooksLikeJson(text){return /^\s*(?:\[|\{|```)/.test(text);}
+function quickTaskArray(text){
+ let value;try{value=parseJsonText(text);}catch{throw Error('任务数组格式不完整，请检查复制的内容。');}
+ if(value&&typeof value==='object'&&!Array.isArray(value)&&!value.format&&Array.isArray(value.tasks)&&(!value.items||Array.isArray(value.items)&&!value.items.length))value=value.tasks;
+ if(!Array.isArray(value))throw Error('请粘贴任务数组；完整备份请使用数据导入。');
+ if(!value.length)throw Error('没有可新增的任务。');
+ if(value.length>2000)throw Error('单次最多新增2000条任务。');
+ return value.map((raw,i)=>{const r=typeof raw==='string'?{title:raw}:raw;
+  if(!r||typeof r!=='object'||Array.isArray(r)||typeof r.title!=='string'||!r.title.trim())throw Error('第'+(i+1)+'条任务缺少标题，请检查。');
+  if(r.search!=null&&typeof r.search!=='string'&&(typeof r.search!=='object'||Array.isArray(r.search)))throw Error('第'+(i+1)+'条任务的搜索关键词格式不正确。');
+  return {title:r.title.trim(),actions:importSearchActions(r.search),content:typeof r.content==='string'?r.content:'',note:typeof r.note==='string'?r.note:'',sourceUrl:typeof r.sourceUrl==='string'?r.sourceUrl:''};
+ });
+}
+// Two blank lines (three newline characters) separate tasks. One blank line is retained.
+function quickTextRows(text){return text.replace(/\r\n?/g,'\n').split(/\n[^\S\n]*\n[^\S\n]*\n(?:[^\S\n]*\n)*/).map(title=>title.trim()).filter(Boolean).map(title=>({title}));}
+function quickRows(text){const json=quickLooksLikeJson(text),rows=json?quickTaskArray(text):quickTextRows(text);if(rows.length>2000)throw Error('单次最多新增2000条任务。');return {rows,batch:json||rows.length>1};}
+function renderQuickInput(){const object=quickType==='object',text=$('quickTitle').value.trim(),hint=$('quickHint');$('quickCopyPrompt').hidden=object;$('quickDetails').hidden=false;$('quickSave').textContent='保存';hint.textContent='';hint.classList.remove('quick-error');if(object||!text)return;try{const {rows,batch}=quickRows(text);if(batch){$('quickDetails').hidden=true;hint.textContent='识别到 '+rows.length+' 条任务';$('quickSave').textContent='新增 '+rows.length+' 条';}}catch(e){$('quickDetails').hidden=true;hint.textContent=e.message;hint.classList.add('quick-error');}}
+function syncQuickType(){const object=quickType==='object';$('quickHeading').textContent=object?'记对象':'随手记';$('quickTypeToggle').textContent=object?'记任务':'记对象';$('quickTitle').placeholder=object?'想记下什么？':'想做什么？\n空两行可分隔多条任务，也可粘贴数组';$('quickTitle').setAttribute('aria-label',object?'对象名称':'任务内容');renderQuickInput();}
+function openQuickCapture(){if(databaseReadError)return toast('原数据库读取失败，请先备份恢复');quickCollect=currentScreen==='explore'&&$('exploreMode').value==='mine';quickType=quickCollect?'object':'task';$('quickTitle').value='';syncQuickType();$('quickCaptureModal').classList.add('show');$('quickTitle').focus();}
+function closeQuickCapture(){$('quickCaptureModal').classList.remove('show');if(document.activeElement?.closest('#quickCaptureModal'))document.activeElement.blur();window.todayWhatSyncScreen?.();}
 function saveQuickCapture(){
  const title=$('quickTitle').value.trim();if(!title)return $('quickTitle').focus();
  if(quickType==='object'){
@@ -1417,8 +1434,11 @@ function saveQuickCapture(){
   checkpoint('随手记对象');db.items.push(normalizeItem({name:title,categoryId,preference:'explore',collected:quickCollect}));
   if(!save()){db.items.pop();return;}window.todayWhatActivity?.('object',title,db.items.at(-1).id);closeQuickCapture();renderAll();toast(quickCollect?'已加入收藏':'已加入待尝试');return;
  }
- checkpoint('随手记');const t=normalizeTask({title,preference:'explore',mode:'repeat',inbox:true});db.tasks.push(t);
- if(!save()){db.tasks.pop();return;}window.todayWhatActivity?.('create',t.title,t.id);closeQuickCapture();homeListKey='';renderAll();toast('已加入待尝试');
+ let rows,batch;try{({rows,batch}=quickRows(title));}catch(e){$('quickHint').textContent=e.message;$('quickHint').classList.add('quick-error');return;}
+ const tasks=rows.map(r=>normalizeTask({...r,preference:'explore',mode:'repeat',inbox:true}));
+ const oldUndo=undoStack.slice();checkpoint(batch?'批量新增任务':'随手记');const before=db.tasks.length;db.tasks.push(...tasks);
+ if(!save()){db.tasks.splice(before);undoStack=oldUndo;renderUndo();$('quickHint').textContent='本机保存失败，输入内容仍保留。请先处理存储问题。';$('quickHint').classList.add('quick-error');return;}
+ for(const t of tasks)window.todayWhatActivity?.('create',t.title,t.id);closeQuickCapture();homeListKey='';renderAll();toast(batch?'已新增 '+tasks.length+' 条任务':'已加入待尝试');
 }
 // Browse categories are inline choices. The underlying select remains the single filter state.
 const browseExpanded={tasks:false,objects:false,mine:false};
@@ -1454,7 +1474,7 @@ function renderCategoryPicker(){if(!categoryTarget)return;const q=$('categorySea
 $('categorySearch').oninput=renderCategoryPicker;$('categoryClose').onclick=closeCategoryPicker;$('categoryPicker').onclick=e=>{if(e.target===$('categoryPicker'))closeCategoryPicker();};
 $('categoryRows').onclick=e=>{const b=e.target.closest('[data-category-choice]');if(!b||!categoryTarget)return;const sel=categoryTarget;sel.value=b.dataset.categoryChoice;closeCategoryPicker();sel.dispatchEvent(new Event('change',{bubbles:true}));syncCategoryPickers();};
 $('homeViewToggle').onclick=()=>switchHomeView(db.homeView==='card'?'list':'card');$('homeMoreBtn').onclick=()=>{homeBatch++;renderHome();$('homeRecommendations').scrollTop=0;};$('nextCardBtn').onclick=()=>userNextSlip('button');$('prevCardBtn').onclick=()=>userPrevSlip('button');
-$('quickForm').onsubmit=e=>{e.preventDefault();saveQuickCapture();};$('quickClose').onclick=closeQuickCapture;$('quickCaptureModal').onclick=e=>{if(e.target===$('quickCaptureModal'))closeQuickCapture();};$('quickTypeToggle').onclick=()=>{quickType=quickType==='task'?'object':'task';syncQuickType();$('quickTitle').focus();};$('quickDetails').onclick=()=>{const text=$('quickTitle').value;closeQuickCapture();if(quickType==='object'){editItem(null,null,text,quickCollect);}else{openEditor();$('editTitle').value=text;}};
+$('quickForm').onsubmit=e=>{e.preventDefault();saveQuickCapture();};$('quickTitle').addEventListener('input',renderQuickInput);$('quickCopyPrompt').onclick=copyPrompt;$('quickClose').onclick=closeQuickCapture;$('quickCaptureModal').onclick=e=>{if(e.target===$('quickCaptureModal'))closeQuickCapture();};$('quickTypeToggle').onclick=()=>{quickType=quickType==='task'?'object':'task';syncQuickType();$('quickTitle').focus();};$('quickDetails').onclick=()=>{const text=$('quickTitle').value;closeQuickCapture();if(quickType==='object'){editItem(null,null,text,quickCollect);}else{openEditor();$('editTitle').value=text;}};
 $('allObjectsToggle').onclick=()=>{closeCategoryPicker();showAllObjects=!showAllObjects;renderExplore();};
 document.addEventListener('click',e=>{
  const home=e.target.closest('[data-home-experience]');if(home){setExperience(home.dataset.homeExperience);return;}
@@ -1487,7 +1507,7 @@ function resumeCurrentScreen(){swipeX=swipeY=null;rowSwipeStart=rowSwipeSuppress
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeCurrentScreen();});
 window.addEventListener('pageshow',resumeCurrentScreen);
 
-const APP_BUILD_LABEL = "5.9.6";
+const APP_BUILD_LABEL = "5.9.8";
 document.getElementById("appVersion").textContent=APP_BUILD_LABEL;
 function setAppUpdateStatus(text, summary = "已就绪") {
  const status=document.getElementById("appUpdateStatus"), summaryEl=document.getElementById("appUpdateSummary");

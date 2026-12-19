@@ -705,7 +705,7 @@ select:not(.direct-native){background-image:url("data:image/svg+xml,%3Csvg xmlns
 #cloudPage .cloud-primary{color:var(--accent);font-weight:600}
 #cloudPage #cloudPreviewText{padding:12px 0;margin:0}
 #cloudPage #cloudSecret{font-size:16px;min-height:44px}
-#cloudPage .settings-list:has(#cloudSafetyExport[hidden]){display:none}
+#cloudPage .settings-list:has(> #cloudSafetyExport[hidden]){display:none}
 
 /* Personal journal and sync settings: no changes to the main browsing screens. */
 .activity-note{font-size:12px;color:var(--muted);line-height:1.6;margin:10px 8px 18px}.activity-rows{padding:0 6px}.activity-row{padding:12px 2px;line-height:1.45}.activity-main{font-size:15px;font-weight:500;overflow-wrap:anywhere}.activity-meta{font-size:12px;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}.sync-conflict p,.sync-conflict li{font-size:14px;line-height:1.6}.sync-conflict ul{padding-left:20px;max-height:160px;overflow:auto}.sync-conflict-actions{display:flex;flex-direction:column;gap:8px;margin-top:14px}.sync-conflict-actions button{min-height:44px}.sync-conflict{max-width:420px}#syncHistoryList{padding:8px 0;font-size:13px;color:var(--muted)}#syncStatus{max-width:65%;overflow-wrap:anywhere}#activityToggle{width:20px;height:20px;accent-color:var(--accent)}
@@ -728,3 +728,22 @@ select:not(.direct-native){background-image:url("data:image/svg+xml,%3Csvg xmlns
 .sync-bar button{min-height:40px}.sync-bar #syncBarNow{color:var(--action)}.sync-bar[data-state=busy] #syncBarDetails{color:var(--muted)}.is-working .action-icon,.is-working>span[aria-hidden=true]{display:inline-block;animation:sync-spin 1.2s linear infinite}@keyframes sync-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.is-working .action-icon,.is-working>span[aria-hidden=true]{animation:none}}
 .action-icon{margin-left:auto}#cloudRefresh.action-row{font-weight:500;color:var(--muted)}
 #importCopyPrompt{background:none;border:0;border-radius:0;box-shadow:none;color:var(--action);font-weight:650;text-align:left;padding:10px 0;min-height:44px}
+
+/* Library swipe: destructive action uses the existing reversible delete flow. */
+.task-swipe-actions .icon-action[data-delete]{color:var(--danger)}
+
+/* 5.9.8: sync status is the primary view; details and backups are disclosures. */
+#cloudPage .sync-overview-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:16px 0 13px;border-bottom:1px solid var(--rule)}
+#syncStatus{font-size:23px;font-weight:650;line-height:1.35;overflow-wrap:anywhere;color:var(--ink)}
+#syncStatus[data-state=ok]{color:#52734a}#syncStatus[data-state=warn]{font-size:18px}
+#syncLastTime,.sync-connection-label{font-size:13px;color:var(--muted);line-height:1.5}.sync-connection-label{flex:none;padding-top:4px}
+#syncLastTime{margin-top:5px}#syncCounts{font-variant-numeric:tabular-nums}
+#cloudPage details>summary{cursor:pointer;list-style:none}#cloudPage details>summary::-webkit-details-marker{display:none}
+#cloudPage details>summary .setting-chevron{margin-left:auto}#cloudPage details:not([open])>summary{border-bottom:0}
+#cloudPage .sync-detail-body{padding:4px 0 10px;min-width:0}#cloudPage .sync-detail-caption{font-size:12px;color:var(--muted);line-height:1.55;margin:10px 0 4px}#cloudPage .sync-detail-value{font-size:14px;line-height:1.5;margin:0 0 9px;overflow-wrap:anywhere}
+#cloudPage .cloud-status{margin:6px 0 10px;padding:0}#cloudPage .cloud-status:empty{display:none}#cloudPage #syncResult[hidden],#cloudPage #cloudRefresh[hidden]{display:none!important}
+#cloudPage .sync-device strong{min-width:0}#cloudPage #cloudList .setting-value{font-size:12px;white-space:normal;text-align:right}
+#cloudPage #cloudList .settings-row{gap:6px}#cloudPage #cloudList .settings-row>span:first-child{min-width:0;overflow-wrap:anywhere}
+#quickHint{margin:-3px 0 6px;color:var(--muted);font-size:13px;line-height:1.5}#quickHint:empty{display:none}#quickHint.quick-error{color:var(--danger)}
+.quick-actions .quick-secondary{display:flex;align-items:center;flex-wrap:wrap;gap:0 12px;min-width:0}.quick-actions #quickCopyPrompt,.quick-actions #quickDetails{color:var(--action);font-size:13px;border:0;background:none;padding:6px 0;min-height:44px;white-space:nowrap}.quick-actions #quickSave{flex:none;white-space:nowrap}
+#cloudPage .sync-overview-head>div{flex:1;min-width:0}#cloudPage #syncStatus{max-width:none}

@@ -2,10 +2,10 @@
 chcp 65001 >nul
 setlocal DisableDelayedExpansion
 cd /d "%~dp0"
-title 干点啥 5.9.6 - 更新
+title 干点啥 5.9.7 - 更新
 set "WRANGLER=%LOCALAPPDATA%\TodayWhatDeploy\tools\node_modules\.bin\wrangler.cmd"
 set "LOG=%~dp0deploy-result.log"
-echo 干点啥 5.9.6 更新助手
+echo 干点啥 5.9.7 更新助手
  echo 本次只更新程序，不修改密钥或删除数据。
 if not exist "%WRANGLER%" goto missing
 if not exist "wrangler.jsonc" goto missing
