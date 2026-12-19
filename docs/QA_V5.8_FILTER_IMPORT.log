@@ -1,0 +1,27 @@
+PASS startup []
+PASS run first
+PASS search second
+PASS advanced closed
+PASS daily exact scope
+PASS daily categories limited to matching tasks
+PASS outings has no daily tasks in input
+PASS outings removed from daily options
+PASS history retained because source data is daily
+PASS category count matches real tasks
+PASS category selection survives range change
+PASS advanced reachable
+PASS home advanced closed
+PASS home daily categories limited
+PASS advanced open retained during update
+PASS selected count
+PASS paste collapsed
+PASS native file chooser accessible
+PASS no preview actions before read
+PASS source hidden in preview
+PASS backup restore still accessible
+PASS back resets source
+PASS invalid input error
+PASS paste valid preview separated
+PASS content commit works
+PASS no JS runtime errors []
+TOTAL 26

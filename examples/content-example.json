@@ -1,0 +1,21 @@
+{
+  "format": "today-what-content-v1",
+  "tasks": [
+    {
+      "title": "用一张纸折一个小书签",
+      "category": "手工与创作",
+      "kind": "制作",
+      "search": {
+        "topic": "纸书签",
+        "intent": "简单折法"
+      }
+    }
+  ],
+  "items": [
+    {
+      "name": "折纸",
+      "type": "hobby",
+      "category": "手工与创作"
+    }
+  ]
+}

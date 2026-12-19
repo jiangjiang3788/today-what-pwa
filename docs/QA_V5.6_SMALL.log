@@ -1,0 +1,53 @@
+PASS initial JavaScript errors: []
+PASS daily home
+PASS four peer icons
+PASS note and content only task has no expansion
+PASS click title never reveals notes or prose under task
+PASS row external search without expansion
+PASS existing content and notes preserved in editor
+PASS record thought
+PASS record completion
+PASS no empty expansion
+PASS double-click edit
+PASS default object view only
+PASS active view visually distinct
+PASS task view includes daily and explore, no objects
+PASS hidden tasks excluded, unrelated add object hidden
+PASS exploration task notes absent too
+PASS local exploration search
+PASS same local query preserved across views
+PASS external search always available inline
+PASS collection view preserves hidden collected objects
+PASS category filtering
+PASS external search independent of local category filter
+PASS settings overview and no expanded records
+PASS category management moved to content management
+PASS edit category retained
+PASS history subpage
+PASS clear requires confirmation
+PASS empty record clear hidden
+PASS search settings intact
+PASS app version and update entry
+PASS manual start
+PASS manual start does not change current context
+PASS timer starts
+PASS timer stops
+PASS save scene at top before conditions
+PASS large categories use selector
+PASS range does not clear current conditions or category
+PASS save scene
+PASS saved scene available at top
+PASS apply saved scene
+PASS execution condition default open
+PASS new task frequent sections visible; destructive and duplicate controls absent
+PASS title-only new task
+PASS all tested interactions no JS errors: []
+PASS no horizontal overflow 320px
+PASS settings no horizontal overflow 320px
+PASS explore no horizontal overflow 320px
+PASS no horizontal overflow 390px
+PASS settings no horizontal overflow 390px
+PASS explore no horizontal overflow 390px
+PASS no horizontal overflow 900px
+PASS settings no horizontal overflow 900px
+PASS explore no horizontal overflow 900px

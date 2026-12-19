@@ -1,0 +1,89 @@
+PASS no initialization errors []
+PASS seed unchanged
+PASS four equal modes in order
+PASS single selected mode
+PASS only header view control
+PASS finite menu
+PASS exclusive mode easy
+PASS legacy flag consistent easy
+PASS exclusive mode familiar
+PASS legacy flag consistent familiar
+PASS exclusive mode fresh
+PASS legacy flag consistent fresh
+PASS exclusive mode explore
+PASS legacy flag consistent explore
+PASS exclusive mode easy
+PASS legacy flag consistent easy
+PASS three suggestions integrated into list
+PASS light list still finite
+PASS light pool low energy
+PASS one tap search launches browser
+PASS suggestion does not create task or timer
+PASS switch to cards
+PASS suggestion in card mode
+PASS no completion controls on system suggestion
+PASS card direct search
+PASS card next works
+PASS suggestion skip does not write task history
+PASS normal card actions restored
+PASS timer starts
+PASS active timer prevents view switch
+PASS timer stops
+PASS run visible 320x568
+PASS header fits 320x568
+PASS run visible 375x667
+PASS header fits 375x667
+PASS run visible 390x844
+PASS header fits 390x844
+PASS run visible 430x932
+PASS header fits 430x932
+PASS run visible 844x390
+PASS header fits 844x390
+PASS run visible 900x800
+PASS header fits 900x800
+PASS same four modes in filter
+PASS draft light
+PASS draft light clears
+PASS evening preset shows light only
+PASS screen filter excludes web suggestions
+PASS pending objects retained
+PASS no standalone count or add toolbar
+PASS no redundant direction label
+PASS three visible category chips
+PASS collapsed by default
+PASS inline expansion without modal
+PASS additional categories revealed
+PASS category target at least 44px
+PASS all objects includes hidden guitar
+PASS active scope visible
+PASS return to pending scope
+PASS category applied
+PASS selecting collapses options
+PASS chosen category remains visible
+PASS category filters objects
+PASS task view same chips
+PASS task category synchronized with filter
+PASS task filter matches
+PASS task selection visible after collapse
+PASS expanded task tags fit 320
+PASS expanded task tags fit 375
+PASS expanded task tags fit 390
+PASS expanded task tags fit 430
+PASS expanded task tags fit 900
+PASS default quick task
+PASS switch to object in same capture
+PASS pending object quick save
+PASS pending new object visible
+PASS collection plus defaults to object
+PASS collection object saved
+PASS collection visible
+PASS collection uses same category chips
+PASS collection category filters collected items
+PASS object details preserve typed name
+PASS one field task capture preserved
+PASS legacy light + explore becomes single light selection
+PASS saved card view retained
+PASS existing tasks and objects retained
+PASS no JS errors []
+PASS release hash matches
+TOTAL 88

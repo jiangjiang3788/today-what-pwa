@@ -1,0 +1,42 @@
+PASS iPhone-like Chromium touch/UA initializes without Object.hasOwn
+PASS atomic release build metadata
+PASS visible unrestricted native file input
+PASS invalid file gives persistent error, no commit
+PASS large UTF-8 BOM JSON file read via FileReader
+PASS backup preview count without copying whole file into text field
+PASS overwrite confirmation required
+PASS cancel returns to preview
+PASS quota failure keeps old database and visible error
+PASS quota failure leaves persisted old data untouched
+PASS retry succeeds and all backup counts preserved
+PASS import only succeeds after persistent write
+PASS same-name file retry works
+PASS content file import works
+PASS pasted JSON code block works
+PASS local and external search separate
+PASS direct correct platform and UTF-8 query douyin
+PASS direct correct platform and UTF-8 query xhs
+PASS direct correct platform and UTF-8 query zhihu
+PASS direct correct platform and UTF-8 query bili
+PASS browser button uses saved search provider
+PASS keyboard Enter uses browser provider
+PASS no redundant external-search modal
+PASS external query does not filter local list
+PASS local filtering does not change external query
+PASS platform controls fit and remain tappable at 320px
+PASS field label hierarchy at 320px
+PASS context confirm stays in viewport 320px
+PASS platform controls fit and remain tappable at 375px
+PASS field label hierarchy at 375px
+PASS context confirm stays in viewport 375px
+PASS platform controls fit and remain tappable at 390px
+PASS field label hierarchy at 390px
+PASS context confirm stays in viewport 390px
+PASS platform controls fit and remain tappable at 430px
+PASS field label hierarchy at 430px
+PASS context confirm stays in viewport 430px
+PASS platform controls fit and remain tappable at 900px
+PASS field label hierarchy at 900px
+PASS context confirm stays in viewport 900px
+PASS all compatibility scenarios no JavaScript errors
+PASS malformed existing DB is not overwritten at startup

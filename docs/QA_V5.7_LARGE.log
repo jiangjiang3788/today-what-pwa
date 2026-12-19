@@ -1,0 +1,51 @@
+PASS large fixture starts without JavaScript errors
+PASS 447 active tasks with 28 categories and 80 objects
+PASS fixture counts verified
+PASS all 447 task rows rendered
+PASS no notes across full task list
+PASS no hidden textual notes DOM in task rows
+PASS no duplicate total when unfiltered
+PASS library filter modal
+PASS filter updates live match count
+PASS filtered count visible
+PASS reset restores all task rows
+PASS search returns single task
+PASS manage mode checkbox selects task
+PASS completed tab
+PASS deleted tab
+PASS real image can expand on demand
+PASS media preview not notes
+PASS home image preserved
+PASS 28 categories only occupy one selector row
+PASS 12 groups only occupy one selector row
+PASS scene save accessible with large data
+PASS 80 objects view
+PASS explore task view includes daily and exploration except hidden
+PASS no combined task and object list
+PASS no notes in large explore list
+PASS category filter large list
+PASS hidden saved object still available
+PASS import preview
+PASS ordinary import selection has no note subtitle
+PASS incremental import retains notes and ignores personal fields
+PASS incremental import does not replace existing tasks
+PASS backup restore separate from incremental import
+PASS backup replacement requires confirmation
+PASS synthetic backup restore preserves data and notes
+PASS category management does not silently reset active exploration filter
+PASS home no horizontal overflow at 320px
+PASS library no horizontal overflow at 320px
+PASS explore no horizontal overflow at 320px
+PASS editor no horizontal overflow at 320px
+PASS me no horizontal overflow at 320px
+PASS home no horizontal overflow at 390px
+PASS library no horizontal overflow at 390px
+PASS explore no horizontal overflow at 390px
+PASS editor no horizontal overflow at 390px
+PASS me no horizontal overflow at 390px
+PASS home no horizontal overflow at 900px
+PASS library no horizontal overflow at 900px
+PASS explore no horizontal overflow at 900px
+PASS editor no horizontal overflow at 900px
+PASS me no horizontal overflow at 900px
+PASS large data interactions no JavaScript errors: []

@@ -1,0 +1,13 @@
+PASS full edited JSON file preview: 451 total
+PASS full backup successfully restored all counts
+PASS full backup persisted
+PASS 447 title-only updates preview
+PASS title patch applied
+PASS all prior task fields other than title and updatedAt preserved
+PASS local records, thoughts, deletion history preserved
+PASS add-only split file preview
+PASS two split tasks appended without replacing any old ID
+PASS reimport split file does not duplicate tasks
+PASS local preference and record preserved after both operations
+PASS no JS errors across real data import paths []
+TOTAL 12

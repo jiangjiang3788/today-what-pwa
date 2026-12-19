@@ -1,0 +1,31 @@
+PASS unauthenticated denied
+PASS cross-origin denied
+PASS missing binding fails closed
+PASS initial revision 0
+PASS device settings not accepted
+PASS duplicate IDs rejected
+PASS initial write
+PASS unchanged head metadata only
+PASS no private cache
+PASS concurrent writes CAS only one wins
+PASS old version preserved
+PASS revision monotonic
+PASS storage error reported
+PASS failed write leaves current intact
+PASS write revision 3
+PASS write revision 4
+PASS write revision 5
+PASS write revision 6
+PASS write revision 7
+PASS write revision 8
+PASS write revision 9
+PASS write revision 10
+PASS write revision 11
+PASS write revision 12
+PASS write revision 13
+PASS write revision 14
+PASS write revision 15
+PASS history bounded to ten prior revisions
+PASS expired revision unavailable
+PASS recent revision downloadable
+TOTAL 30

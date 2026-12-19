@@ -16,7 +16,7 @@ const emptyDb = () => ({
   contextPresets: [],
   contextUsage: [],
   deletionLog: [],
-  dailyMinutes: {},
+  dailyMinutes: {}, activityLog: [],
   activeTimer: null,
   energy: "全部",
   filters: { screen: "全部", place: "全部", people: "全部", duration: "全部", kind: "全部", groupId: "全部", categoryId:"全部", value:"全部", range:"daily", tags: [] },
@@ -57,8 +57,9 @@ let seededOnLaunch=false;
 function storageGet(k) { try { return localStorage.getItem(k); } catch { return volatileStore[k] ?? null; } }
 function storageSet(k, v) {
   try {
+    if(k===DB_KEY&&window.todayWhatCanSave&&!window.todayWhatCanSave())throw Error("另一窗口已修改，请先导出或刷新");
     localStorage.setItem(k, v);
-    if (k === DB_KEY) { storagePersistFailed = false; storageFailureReason = ""; }
+    if (k === DB_KEY) { storagePersistFailed = false; storageFailureReason = ""; window.todayWhatOnSaved?.(); }
     return true;
   } catch (err) {
     volatileStore[k] = String(v);
@@ -273,6 +274,7 @@ function normalizeDb(v) {
   out.contextPresets = Array.isArray(v?.contextPresets) ? v.contextPresets.map(normalizeContextPreset).filter(x => x.title) : [];
   out.contextUsage = Array.isArray(v?.contextUsage) ? v.contextUsage.map(normalizeContextUsage).filter(Boolean) : [];
   out.deletionLog = Array.isArray(v?.deletionLog) ? v.deletionLog : [];
+  out.activityLog = Array.isArray(v?.activityLog) ? v.activityLog.filter(x=>x&&typeof x.id==="string"&&x.id.trim()&&typeof x.type==="string") : [];
   out.dailyMinutes = v?.dailyMinutes && typeof v.dailyMinutes === "object" ? v.dailyMinutes : {};
   out.energy = v?.energy === "全部" || ENERGY.includes(v?.energy) ? v.energy : "全部";
   out.filters = normalizeContextFilters(v?.filters);
@@ -333,7 +335,8 @@ function undo() {
   const item = undoStack.pop();
   if (!item) return toast("没有可撤销的操作");
   stopTimer(false);
-  db = normalizeDb(item.db);
+  const activityBeforeUndo=db.activityLog;
+  db = normalizeDb(item.db);db.activityLog=activityBeforeUndo;
   save(); saveUndo();
   selectedGroupId = "all";
   manualTaskId=null; renderLibraryCategory();
@@ -409,10 +412,12 @@ function isAvailableTask(t) { return !!t && !t.deletedAt && (t.mode === "repeat"
 
 function stopTimer(shouldSave = true) {
   if (!db.activeTimer) return;
-  const elapsed = Math.max(0, (Date.now() - db.activeTimer.startedAt) / 60000);
+  const endedAt=Date.now(),timer=db.activeTimer;
+  const elapsed = Math.max(0, (endedAt - timer.startedAt) / 60000);
   const key = usageKey(db.activeTimer.taskId);
   db.dailyMinutes[key] = Number(db.dailyMinutes[key] || 0) + elapsed;
   db.activeTimer = null;
+  window.todayWhatTimer?.(timer.taskId,timer.startedAt,endedAt);
   if (shouldSave) save();
 }
 function startTimer(task) {
@@ -860,7 +865,7 @@ function renderHome() {
   const card = document.getElementById("taskCard");
   const t = currentTask(); const pool = homePool();
   card.classList.toggle("has-task", Boolean(t));
-  renderHomeViews(pool);
+  renderHomeViews(pool);window.todayWhatObserve?.();
   renderHomeContextBar();
   document.getElementById("executeBtn").disabled = !t;
   document.getElementById("completeBtn").disabled = !t;
@@ -1064,11 +1069,11 @@ function saveEditor() {
     Object.assign(t, normalizeTask({...t,...data, updatedAt:now()}));
     if (data.mode === "repeat") t.completedAt = null;
     if (oldMode === "repeat" && data.mode === "once") t.completedAt = null;
-    save(); toast("已保存"); showScreen(editorReturnScreen);
+    if(save())window.todayWhatActivity?.("edit",t.title,t.id); toast("已保存"); showScreen(editorReturnScreen);
   } else {
     checkpoint("新增任务");
     const t = normalizeTask({ id: uid("task"), ...data, inbox:data.preference==="explore", createdAt: now(), updatedAt: now() });
-    db.tasks.push(t); if(!save()){db.tasks.pop();return;} renderAll(); toast("已加入任务库"); showScreen(editorReturnScreen);
+    db.tasks.push(t); if(!save()){db.tasks.pop();return;} window.todayWhatActivity?.("create",t.title,t.id);renderAll(); toast("已加入任务库"); showScreen(editorReturnScreen);
   }
 }
 function compressImage(file) {
@@ -1199,10 +1204,12 @@ function showMePage(name = "") {
   const screen=document.querySelector('[data-screen="me"]'); screen.scrollTop=0;
   if(name) screen.querySelector('[data-me-page="'+name+'"] h2')?.focus({preventScroll:true});
   syncAllSegments();
+  if(name==="cloud"&&typeof cloudOnOpen==="function"){cloudOnOpen();window.todayWhatCloudOpened?.();}
+  if(name==="activity")window.todayWhatActivityOpened?.();
 }
 function showScreen(name) {
   closeRowSwipes();
-  currentScreen = name;
+  currentScreen = name;window.todayWhatObserve?.();
   if(name === "me") showMePage();
   document.querySelectorAll(".screen").forEach(x => x.classList.toggle("active", x.dataset.screen === name));
   document.querySelectorAll("[data-nav]").forEach(x => x.classList.toggle("active", x.dataset.nav === (name==="explore"?"library":name)));
@@ -1319,7 +1326,7 @@ const PAGE_HELP={
  library:["任务库","单击任务展开内容与注释，双击任务标题编辑；管理可批量调整推荐范围。任务组仍可单独筛选。"],
  editor:["任务编辑","只需任务名称。其他字段按需要填写。执行条件、资料、搜索配置和探索提示可以展开编辑；提醒不会默认显示在首页。"],
  explore:["探索与收藏","日常和探索使用同一份数据。可按分类选择对象，也可用五个平台搜索。外部搜索和远程媒体需要网络。"],
- me:["关于与帮助","任务、分类、对象、记录和设置保存在当前站点的浏览器 localStorage 中，不会上传。应用文件由 Service Worker 存在 Cache Storage，首次联网缓存完整后可离线打开。搜索、远程图片和视频需联网；本地上传的图片与任务一起保存。清除网站数据、系统回收存储、换域名或换设备可能丢失本地数据，请定期导出备份。应用不会在启动时主动下载新版；浏览器仍可能自行检查 Service Worker。检查更新会先完整下载，成功后切换，失败保留旧版本。"],
+ me:["关于与帮助","任务、分类、对象、记录和设置保存在当前站点的浏览器 localStorage 中；连接云端后自动同步任务、对象和体验记录；未连接时仅本地保存。应用文件由 Service Worker 存在 Cache Storage，首次联网缓存完整后可离线打开。搜索、远程图片和视频需联网；本地上传的图片与任务一起保存。清除网站数据、系统回收存储、换域名或换设备可能丢失本地数据，请定期导出备份。应用不会在启动时主动下载新版；浏览器仍可能自行检查 Service Worker。检查更新会先完整下载，成功后切换，失败保留旧版本。"],
  context:["筛选条件","默认范围为日常；选择探索只抽取待探索任务，全部包含日常和探索，不包含隐藏任务。保存场景会记住所选条件。不限条件恢复日常。"],
  group:["任务组","有限组显示完成进度；开放组可持续增加内容。组名必填，其他说明可选。"],
  complete:["记录完成","可以直接记录一次完成；感受是选填，不需要回答任何问题。"],
@@ -1408,10 +1415,10 @@ function saveQuickCapture(){
   const existing=db.items.find(i=>i.name===title&&i.categoryId===categoryId);
   if(existing)return toast('已有同名对象，可在任务库查找');
   checkpoint('随手记对象');db.items.push(normalizeItem({name:title,categoryId,preference:'explore',collected:quickCollect}));
-  if(!save()){db.items.pop();return;}closeQuickCapture();renderAll();toast(quickCollect?'已加入收藏':'已加入待尝试');return;
+  if(!save()){db.items.pop();return;}window.todayWhatActivity?.('object',title,db.items.at(-1).id);closeQuickCapture();renderAll();toast(quickCollect?'已加入收藏':'已加入待尝试');return;
  }
  checkpoint('随手记');const t=normalizeTask({title,preference:'explore',mode:'repeat',inbox:true});db.tasks.push(t);
- if(!save()){db.tasks.pop();return;}closeQuickCapture();homeListKey='';renderAll();toast('已加入待尝试');
+ if(!save()){db.tasks.pop();return;}window.todayWhatActivity?.('create',t.title,t.id);closeQuickCapture();homeListKey='';renderAll();toast('已加入待尝试');
 }
 // Browse categories are inline choices. The underlying select remains the single filter state.
 const browseExpanded={tasks:false,objects:false,mine:false};
@@ -1480,7 +1487,7 @@ function resumeCurrentScreen(){swipeX=swipeY=null;rowSwipeStart=rowSwipeSuppress
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeCurrentScreen();});
 window.addEventListener('pageshow',resumeCurrentScreen);
 
-const APP_BUILD_LABEL = "5.9.3";
+const APP_BUILD_LABEL = "5.9.5";
 document.getElementById("appVersion").textContent=APP_BUILD_LABEL;
 function setAppUpdateStatus(text, summary = "已就绪") {
  const status=document.getElementById("appUpdateStatus"), summaryEl=document.getElementById("appUpdateSummary");

@@ -1,0 +1,40 @@
+PASS real HTTP 308 followed by 200 sets Response.redirected
+PASS native Response.clone retains redirect history
+PASS real gzip HTTP response decodes to the published HTML hash
+PASS 5.9.1 original worker stores a redirected Response
+PASS 5.9.1 fails modeled browser FetchEvent redirect guard on second navigation
+PASS worker upgrade preserves existing manual-update generation
+PASS old redirected cache opens offline after worker upgrade
+PASS normalization retains HTML/security headers and removes stale encoding/length
+PASS manual redirect mode on cached index fetch is also safe
+PASS offline repair falls back to safe old HTML
+PASS manual update replaces old cache with verified 5.9.3
+PASS newly staged cache has no redirect history
+PASS 5.9.2 original worker stores a redirected Response
+PASS 5.9.2 fails modeled browser FetchEvent redirect guard on second navigation
+PASS worker upgrade preserves existing manual-update generation
+PASS old redirected cache opens offline after worker upgrade
+PASS normalization retains HTML/security headers and removes stale encoding/length
+PASS manual redirect mode on cached index fetch is also safe
+PASS offline repair falls back to safe old HTML
+PASS manual update replaces old cache with verified 5.9.3
+PASS newly staged cache has no redirect history
+PASS fresh install requests canonical root rather than redirected index.html
+PASS fresh install stores a non-redirected HTML response
+PASS online navigation root
+PASS online navigation ?qq_aio_chat_type=2
+PASS online navigation ?utm_source=chatgpt.com
+PASS online navigation ?repair=1
+PASS offline navigation root
+PASS offline navigation ?qq_aio_chat_type=2
+PASS offline navigation ?utm_source=chatgpt.com
+PASS offline navigation ?repair=1
+PASS offline reopen requires no HTTP downloads
+PASS even a redirected canonical root is normalized before storage
+PASS normalized cached response has safe headers
+PASS cache-write failure returns safe verified network HTML even after redirect
+PASS next navigation restores valid cache
+PASS offline without any shell shows safe retry page
+PASS online repair recovers from missing cache
+PASS data URL is not intercepted as app navigation
+TOTAL 39

@@ -1,0 +1,58 @@
+PASS no initialization JS errors []
+PASS home timer and nav visible, disjoint 320x568 {'x': 20, 'y': 444, 'width': 115, 'height': 44, 'top': 444, 'right': 135, 'bottom': 488, 'left': 20}
+PASS home timer hit test 320x568
+PASS home lines removed
+PASS home timer and nav visible, disjoint 375x667 {'x': 20, 'y': 543, 'width': 137.5, 'height': 44, 'top': 543, 'right': 157.5, 'bottom': 587, 'left': 20}
+PASS home timer hit test 375x667
+PASS home lines removed
+PASS home timer and nav visible, disjoint 390x844 {'x': 20, 'y': 720, 'width': 145, 'height': 44, 'top': 720, 'right': 165, 'bottom': 764, 'left': 20}
+PASS home timer hit test 390x844
+PASS home lines removed
+PASS home timer and nav visible, disjoint 430x932 {'x': 20, 'y': 808, 'width': 165, 'height': 44, 'top': 808, 'right': 185, 'bottom': 852, 'left': 20}
+PASS home timer hit test 430x932
+PASS home lines removed
+PASS home timer and nav visible, disjoint 844x390 {'x': 142, 'y': 266, 'width': 250, 'height': 44, 'top': 266, 'right': 392, 'bottom': 310, 'left': 142}
+PASS home timer hit test 844x390
+PASS home lines removed
+PASS home timer and nav visible, disjoint 900x800 {'x': 170, 'y': 676, 'width': 250, 'height': 44, 'top': 676, 'right': 420, 'bottom': 720, 'left': 170}
+PASS home timer hit test 900x800
+PASS home lines removed
+PASS timer actually starts
+PASS timer actually stops
+PASS two permanent action buttons
+PASS secondary actions hidden
+PASS one-line title
+PASS list row no separator
+PASS unconfigured search falls back to task title
+PASS configured search preserved
+PASS left drag opens secondary actions
+PASS secondary actions visible
+PASS title stays visible while swipe menu open
+PASS touch left swipe opens actions
+PASS vertical touch does not open menu
+PASS swipe thought action opens modal
+PASS thought stored
+PASS desktop right-click fallback
+PASS swipe completion opens modal
+PASS completion stored
+PASS escape closes menu
+PASS double click edit intact
+PASS run opens selected home task
+PASS correct task selected
+PASS manage selection retained
+PASS pending view inside library
+PASS unified library retains compact task row
+PASS no settings group headings
+PASS settings groups remain distinct
+PASS groups separated by whitespace
+PASS release version correct
+PASS library no horizontal overflow 320
+PASS settings no horizontal overflow 320
+PASS library no horizontal overflow 375
+PASS settings no horizontal overflow 375
+PASS library no horizontal overflow 390
+PASS settings no horizontal overflow 390
+PASS library no horizontal overflow 900
+PASS settings no horizontal overflow 900
+PASS no JS errors []
+TOTAL 57

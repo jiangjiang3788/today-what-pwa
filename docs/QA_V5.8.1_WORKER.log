@@ -1,0 +1,13 @@
+PASS worker install preserves existing manual-update V5.5 cache
+PASS old shell remains available
+PASS hash mismatch rejects mixed deployment and preserves old cache
+PASS manual refresh commits verified release
+PASS cache pointer changes only after staging
+PASS root and index are identical verified release bytes
+PASS offline navigation served from staged shell (mock)
+PASS failed offline update preserves valid current generation
+PASS failed repair falls back to intact offline shell
+PASS same release does not restage on normal update
+PASS explicit repair re-stages intact verified release
+PASS index contains no separately fetched executable CSS or JS
+12 worker simulation assertions passed

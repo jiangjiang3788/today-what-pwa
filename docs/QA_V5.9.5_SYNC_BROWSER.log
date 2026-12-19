@@ -1,0 +1,25 @@
+PASS version
+PASS simulated persisted reopen
+PASS first device automatically uploads
+PASS untouched demo device automatically downloads
+PASS independent offline edits merge on A
+PASS independent offline edits merge on B
+PASS device settings remain local
+PASS deletion plus independent edit merge without resurrection
+PASS delete vs edit requires conflict choice
+PASS different existing first-connection data requires choice
+PASS unchanged data does not create a new revision
+PASS conflict leaves local unchanged
+PASS later preserves data
+PASS chosen remote conflict version applied
+PASS both conflict copies preserved
+PASS both conflict copies also saved as manual cloud backups
+PASS search attempt recorded before external navigation
+PASS simulated leave and return duration recorded
+PASS activity syncs across devices
+PASS activity timeline visible
+PASS pause recording
+PASS offline reopen preserves activity
+PASS no JS exceptions []
+PASS published shell hash correct
+TOTAL 24

@@ -699,3 +699,13 @@ select:not(.direct-native){background-image:url("data:image/svg+xml,%3Csvg xmlns
 .explore-view-controls .explore-direction-wrap{display:block;border:0;padding:0;margin:0}
 #exploreCategorySelect{display:none!important}
 @media(max-width:360px){.browse-chip-row{gap:0 4px}.browse-chip span{padding:6px 8px}.browse-more{padding:5px 4px}}
+/* Cloud backup: scoped to the existing settings hierarchy. */
+#cloudPage .cloud-status{font-size:13px;color:var(--muted);line-height:1.6;margin:8px 2px 18px;overflow-wrap:anywhere}
+#cloudPage .cloud-note{font-size:12px;margin-top:16px}
+#cloudPage .cloud-primary{color:var(--accent);font-weight:600}
+#cloudPage #cloudPreviewText{padding:12px 0;margin:0}
+#cloudPage #cloudSecret{font-size:16px;min-height:44px}
+#cloudPage .settings-list:has(#cloudSafetyExport[hidden]){display:none}
+
+/* Personal journal and sync settings: no changes to the main browsing screens. */
+.activity-note{font-size:12px;color:var(--muted);line-height:1.6;margin:10px 8px 18px}.activity-rows{padding:0 6px}.activity-row{padding:12px 2px;line-height:1.45}.activity-main{font-size:15px;font-weight:500;overflow-wrap:anywhere}.activity-meta{font-size:12px;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}.sync-conflict p,.sync-conflict li{font-size:14px;line-height:1.6}.sync-conflict ul{padding-left:20px;max-height:160px;overflow:auto}.sync-conflict-actions{display:flex;flex-direction:column;gap:8px;margin-top:14px}.sync-conflict-actions button{min-height:44px}.sync-conflict{max-width:420px}#syncHistoryList{padding:8px 0;font-size:13px;color:var(--muted)}#syncStatus{max-width:65%;overflow-wrap:anywhere}#activityToggle{width:20px;height:20px;accent-color:var(--accent)}

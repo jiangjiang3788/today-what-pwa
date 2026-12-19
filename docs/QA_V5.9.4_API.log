@@ -1,0 +1,22 @@
+PASS anonymous cannot list
+PASS wrong key cannot write
+PASS cross-origin blocked
+PASS missing secret fails closed
+PASS missing KV fails closed
+PASS empty list not cached
+PASS invalid format rejected
+PASS stream size cap
+PASS declared size cap
+PASS valid seed uploaded
+PASS second upload never overwrites first
+PASS first snapshot intact
+PASS private backup not cached
+PASS anonymous cannot read known snapshot
+PASS invalid key rejected
+PASS history paginated
+PASS older snapshots accessible
+PASS storage failure surfaced
+PASS failed upload leaves previous snapshots
+PASS wrong method rejected
+PASS app shell still served independently
+TOTAL 21

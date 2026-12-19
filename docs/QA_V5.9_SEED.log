@@ -1,0 +1,23 @@
+PASS first launch seeds 449 tasks
+PASS seed categories and objects
+PASS no personal records or experience flags
+PASS active seed only
+PASS first launch persisted
+PASS home list run control available
+PASS all eligible tasks available for soft ranking
+PASS version displayed
+PASS seed import hidden with tasks
+PASS existing edited database not seeded
+PASS existing empty database not silently seeded
+PASS empty device offers one-click seed
+PASS seed preview merge only
+PASS manual seed merge
+PASS manual seed persisted
+PASS corrupt local database not overwritten
+PASS raw corrupt content preserved
+PASS storage read failure does not trigger initial write
+PASS no JS exceptions []
+PASS release hash matches embedded seed
+PASS private object provenance removed
+PASS personal name generalized in public seed
+TOTAL 22

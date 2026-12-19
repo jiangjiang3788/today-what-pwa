@@ -1,0 +1,50 @@
+PASS no initialization errors []
+PASS embedded seed intact
+PASS default list
+PASS finite 12 task menu
+PASS fresh default
+PASS four navigation destinations
+PASS mode familiar
+PASS mode fresh
+PASS mode explore
+PASS mode weights actually differ
+PASS easy mode low cost only
+PASS one tap search shortcuts
+PASS direct search opens configured browser query
+PASS card run visible
+PASS card visible
+PASS next card
+PASS previous card
+PASS timer starts
+PASS timer stops
+PASS run button visible and clickable 320x568
+PASS run button visible and clickable 390x844
+PASS run button visible and clickable 430x932
+PASS run button visible and clickable 844x390
+PASS run button visible and clickable 900x800
+PASS mode at top of context
+PASS noon draft preset
+PASS energy ceiling
+PASS readable category picker
+PASS category touch target
+PASS preset applied
+PASS one field capture
+PASS quick capture saved as pending
+PASS capture in task library
+PASS run and search retained
+PASS pending inside library
+PASS pending capture visible
+PASS library nav stays selected
+PASS hidden guitar not in pending list
+PASS all objects including guitar retained
+PASS collection separate
+PASS return tasks
+PASS edit capture
+PASS grouped editor
+PASS legacy fields folded
+PASS edit saved
+PASS existing data retained on reload
+PASS release label
+PASS no JS exceptions []
+PASS release hash matches
+TOTAL 49

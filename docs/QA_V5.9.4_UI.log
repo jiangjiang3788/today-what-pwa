@@ -1,0 +1,23 @@
+PASS correct app version
+PASS no backup network calls at launch
+PASS seed preserved
+PASS cloud settings only on demand
+PASS wrong key not remembered
+PASS valid key connects
+PASS first backup visible
+PASS second snapshot visible
+PASS key excluded from backup
+PASS older backup selected
+PASS preview does not restore
+PASS restore requires confirmation
+PASS cancel leaves local data
+PASS safety write failure blocks restore
+PASS confirmed restore persists
+PASS pre-restore local copy captured (mock)
+PASS safety export visible
+PASS offline upload failure preserves data
+PASS disconnect removes remembered key
+PASS disconnected form visible
+PASS no JS exceptions []
+PASS published shell hash correct
+TOTAL 22
